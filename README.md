@@ -44,6 +44,10 @@ Specs are 10x smaller than implementations. Passing verification provides eviden
 
 ## Quick Start
 
+Want to run a complete project first? Start with [the work-budget example](examples/work-budget/),
+which links an implementation to written requirements, tests, and a scoped Z3 proof.
+The [examples index](examples/) also points to the Rust and TypeScript adapter projects.
+
 ### Installation
 
 ```bash
@@ -399,9 +403,16 @@ uv sync
 # Run tests
 uv run pytest
 
-# Run verification
-uv run spec-test verify
+# Dogfood check: verify the real evidence reconciler
+uv run --locked --extra all spec-test check EVID-012
 ```
+
+spec-test uses its own CLI in [CI](.github/workflows/verify.yml) to verify this
+repository's supported requirements, including fresh Rust and TypeScript receipts.
+The [evidence requirements](design/specs/verification-evidence.md) and their tests cover
+how the actual verifier decides which evidence can satisfy a requirement. The
+[scope file](design/verification-scope.toml) records what is still deferred, rather than
+counting that work as verified.
 
 ## License
 
