@@ -63,3 +63,14 @@ jobs:
             --scope design/verification-scope.toml \
             --evidence "$RUNNER_TEMP/rust-evidence.json" \
             --evidence adapters/typescript/.vitest/spec-evidence.json
+      - name: Verify a runnable example with an installed package
+        run: |
+          export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/spec-test-example-env"
+          uv sync --locked --extra all --no-editable --no-dev
+          cd examples/work-budget
+          export PYTHONPATH=.
+          test "$("$UV_PROJECT_ENVIRONMENT/bin/python" -m work_budget 7 3 8 2)" \
+            = '{"allocations": [3, 4, 0], "remaining": 0}'
+          "$UV_PROJECT_ENVIRONMENT/bin/spec-test" verify --require-issues \
+            --proofs --proof-module work_budget --fail-on-unknown \
+            --evidence-output "$RUNNER_TEMP/work-budget-evidence.json"

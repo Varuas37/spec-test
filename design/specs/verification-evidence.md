@@ -11,3 +11,10 @@
 
 - **EVID-010**: The offline review packet supplies a reproducible input digest; neither an edited packet nor a manual approval receipt satisfies automated verification.
 - **EVID-011**: A reviewed deferral identifies a missing requirement without changing its reported status. New requirements without evidence, linked failures, and inconclusive required evidence remain blocking.
+- **EVID-012** [property]: For an implementation-proof requirement, passing tests, properties, and models cannot substitute for a passed implementation-proof receipt. Skipped or unknown matching evidence is inconclusive, and any linked failure blocks regardless of receipt order.
+
+EVID-012 links the real [Python verifier](../../src/spec_test/verifier.py)
+to the [reconciliation property](../../tests/test_dogfood_evidence.py).
+Run `uv run --locked --extra all spec-test check EVID-012` to verify it.
+The generated receipts are test inputs, not solver runs; the resulting
+evidence is a property check of the Python reconciliation behavior.
