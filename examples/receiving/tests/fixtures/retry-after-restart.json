@@ -1,0 +1,57 @@
+{
+  "scenario": "retry-after-restart",
+  "steps": [
+    {
+      "request": {
+        "operation": "stock"
+      },
+      "expect": {
+        "units": 10
+      }
+    },
+    {
+      "request": {
+        "operation": "receive",
+        "supplier": "north",
+        "reference": "R7",
+        "quantity": 3
+      },
+      "expect": {
+        "status": "accepted"
+      }
+    },
+    {
+      "request": {
+        "operation": "receive",
+        "supplier": "north",
+        "reference": "R8",
+        "quantity": 2
+      },
+      "expect": {
+        "status": "accepted"
+      }
+    },
+    {
+      "operation": "kill-and-reopen"
+    },
+    {
+      "request": {
+        "operation": "receive",
+        "supplier": "north",
+        "reference": "R7",
+        "quantity": 3
+      },
+      "expect": {
+        "status": "accepted"
+      }
+    },
+    {
+      "request": {
+        "operation": "stock"
+      },
+      "expect": {
+        "units": 15
+      }
+    }
+  ]
+}

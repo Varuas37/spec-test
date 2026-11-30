@@ -15,6 +15,8 @@ This skill guides you through running spec-test verification, interpreting resul
 - User asks to "verify specs" or "check coverage"
 - Debugging why specs are failing
 
+Check each required scenario against an executed result for the revision. If a required case disappears before discovery, report the missing scenario and leave the rule incomplete. Record the runner, observed outcome and inputs needed to replay a failure. Preserve the difference between a test, generated samples, a model in its bounds and a proof of the implementation.
+
 ## Choose the evidence you need
 
 1. Use `spec-test plan` to inspect the native commands. Run
@@ -31,6 +33,14 @@ This skill guides you through running spec-test verification, interpreting resul
    implementation proof evidence distinct. Do not turn a skipped, missing
    or stale proof into a pass. A selected optional proof engine emits its
    own receipt; normal Rust builds and trace do not require Kani.
+
+When reviewing a Git change, inspect declared producer, state and consumer paths in
+both revisions with `spec-test impact BASE HEAD`. In a trusted working checkout
+run `spec-test run-checks --impact --since BASE --trust-repo` to exercise the
+affected rules. Report which tests ran, which observations failed or were missing,
+and whether the suite widened. Treat each `closed_files` entry as a claim to
+review against actual readers, writers and configuration. Preserve a full CI
+comparison while validating new dependency declarations.
 
 ## Workflow
 
@@ -124,16 +134,16 @@ Based on the status, take appropriate action:
 **Symptom**: `spec-test check ID` returns "Spec not found"
 
 **Causes**:
-- Spec file not in `design/specs/` directory
+- Rule definition outside the discovered `design/features/` or `design/specs/` directories
 - Spec format incorrect (missing `**ID**:`)
 
 **Solution**:
 ```bash
 # Check file naming
-ls design/specs/
+find design/features design/specs -name '*.md'
 
 # Verify spec format in file
-grep -n "**AUTH-001**" design/specs/auth.md
+rg -n AUTH-001 design
 ```
 
 ### Issue: Test Not Discovered

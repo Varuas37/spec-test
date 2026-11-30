@@ -24,6 +24,7 @@ def property_test(
     spec_id: str,
     description: str | None = None,
     *,
+    scenario: str | None = None,
     strategies: Mapping[str, "SearchStrategy[Any]"] | None = None,
     settings: "HypothesisSettings | Mapping[str, Any] | None" = None,
 ) -> Callable[[Callable[..., None]], Callable[[], None]]:
@@ -127,7 +128,7 @@ def property_test(
 
             # Keep the Hypothesis-generated callable outermost: Hypothesis's
             # @example, @seed and @reproduce_failure mutate that same callable.
-            linked = spec(spec_id, description if description is not None else func.__name__)(func)
+            linked = spec(spec_id, description if description is not None else func.__name__, scenario=scenario)(func)
             test = given(**generated)(linked)
             if active_settings is not None:
                 test = active_settings(test)
@@ -140,6 +141,8 @@ def property_test(
         test._spec_notes = linked._spec_notes
         marks = list(getattr(test, "pytestmark", ()))
         test.pytestmark = marks + [mark for mark in linked.pytestmark if mark not in marks]
+        # The inner @spec registers this property's link last. Preserve other links.
+        test._spec_links = (*linked._spec_links[:-1], (spec_id, "property", scenario))
         test._spec_evidence_kind = "property"
         return test
 

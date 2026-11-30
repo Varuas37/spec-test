@@ -137,19 +137,24 @@ def test_init_command():
         assert "design" in result.output
         assert "CLAUDE.md" in result.output
 
-        # Check design directories were created
         design_dir = Path(tmpdir) / "design"
-        assert design_dir.exists()
-        assert (design_dir / "specs").exists()
-        assert (design_dir / "issues").exists()
-        assert (design_dir / "prompts").exists()
+        feature = design_dir / "features" / "verification" / "verify-starter.md"
+        assert not (design_dir / "issues").exists()
+        assert not (design_dir / "specs").exists()
+        assert (design_dir / "prompts").is_dir()
+        assert "## User intent" in feature.read_text()
+        assert "Required scenarios: passing-check" in feature.read_text()
+        assert "## Plan" in feature.read_text()
 
-        # Check example files were created
-        example_spec = design_dir / "specs" / "example.md"
-        assert example_spec.exists()
+        review_skill = Path(tmpdir) / ".claude/skills/spec-review/SKILL.md"
+        directions = review_skill.read_text()
+        assert "nessalabs-skills:spec-test" in directions
+        assert "nessalabs-skills:pull-requests" in directions
+        assert "**Plan review**" in directions and "**Code review**" in directions
 
-        example_issue = design_dir / "issues" / "001-example.md"
-        assert example_issue.exists()
+        feature.write_text("# Edited by the user")
+        assert runner.invoke(app, ["init", tmpdir]).exit_code == 0
+        assert feature.read_text() == "# Edited by the user"
 
         # Check CLAUDE.md was created
         claude_file = Path(tmpdir) / "CLAUDE.md"

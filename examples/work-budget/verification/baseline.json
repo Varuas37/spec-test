@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "checks": [
+    {
+      "spec_id": "BUDGET-003",
+      "kind": "implementation-proof",
+      "runner": "z3-python",
+      "name": "work_budget.allocate",
+      "status": "passed",
+      "details": {
+        "message": "Postconditions proven to hold for all valid inputs",
+        "counterexample": null
+      }
+    },
+    {
+      "spec_id": "BUDGET-001",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_work_budget.py::test_plan_work_in_request_order",
+      "status": "passed",
+      "details": null
+    },
+    {
+      "spec_id": "BUDGET-002",
+      "kind": "property",
+      "runner": "pytest",
+      "name": "tests/test_work_budget.py::test_funded_prefixes",
+      "status": "passed",
+      "details": null
+    },
+    {
+      "spec_id": "BUDGET-004",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_work_budget.py::test_negative_budgets_and_requests",
+      "status": "passed",
+      "details": null
+    }
+  ]
+}

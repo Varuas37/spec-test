@@ -1,5 +1,7 @@
 """spec-test: Specification-driven development with test verification."""
 
+from importlib.metadata import version
+
 from .contracts import (
     ContractError,
     ContractInfo,
@@ -32,7 +34,7 @@ from .types import (
 )
 from .verifier import SpecVerifier
 
-__version__ = "0.3.3"
+__version__ = version("spec-test")
 
 __all__ = [
     # Decorators

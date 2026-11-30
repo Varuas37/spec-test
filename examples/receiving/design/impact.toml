@@ -1,0 +1,8 @@
+closed_files = ["receiving.py"]
+
+# Input-to-consumer paths also cross the receipt store shared by the two operations.
+[depends_on]
+"INV-001" = ["receiving.py::stock", "receiving.py::handle", "receiving.py::serve"]
+"INV-002" = ["receiving.py::receive", "receiving.py::stock", "receiving.py::handle", "receiving.py::serve"]
+"receiving.py::stock" = ["state:accepted-receipts", "receiving.py::<module>"]
+"state:accepted-receipts" = ["receiving.py::receive", "receiving.py::serve"]

@@ -1,66 +1,21 @@
-# CLAUDE.md - Agent Instructions
+# Spec-test agent instructions
 
-## Specification-Driven Development
+Write new features in `design/features/<bounded-context>/<feature>.md`. Start with **User intent**, name the domain rules, and describe the observations and assumptions under which each rule holds. Use the existing owner and retain its rule ID when changing behavior. Legacy specs, issues and architectural decisions remain linkable.
 
-This project uses `spec-test` for specification-driven development. Every behavior must be backed by a passing test.
-
-## Workflow
-
-1. **Issues** document intentions in `design/issues/`
-2. **Specs** define requirements in `design/specs/`
-3. **Tests** use `@spec("ID", "description")` decorator
-4. **Run** `spec-test verify` to check all specs have passing tests
-
-## Directory Structure
-
-```
-design/
-  issues/    # Why - intentions, pros/cons, context
-  specs/     # What - formal requirements
-  prompts/   # How - AI agent instructions
-```
-
-## Spec Format
+Use `spec-feature` and the Nessa `spec-test` skill to prepare the plan and its independent adversarial review. Link each required scenario to an executed check. The code reviewer uses the accepted intent, obligations, implementation and observed results. Follow `spec-review` for the handoff. Record review decisions in the feature and evidence in verification output.
 
 ```markdown
-- **PREFIX-001**: Description of requirement
+- **CART-001**: Opening a confirmed order shows the agreed price.
+  Required scenarios: open-after-confirmation, open-after-price-change
 ```
-
-## Test Format
 
 ```python
-from spec_test import spec
-
-@spec("PREFIX-001", "Description")
-def test_something():
-    assert result == expected
+@spec("CART-001", "Retain the agreed price", scenario="open-after-price-change")
+def test_agreed_price_survives_price_change():
+    ...
 ```
 
-## Commands
-
-```bash
-spec-test verify          # Check all specs have passing tests
-spec-test list-specs      # List all specs
-spec-test check PREFIX-001  # Check single spec
-```
-
-## Architecture
-
-Follow **Functional Core, Imperative Shell** with **Dependency Injection**:
-
-- **Pure functions** for all business logic (testable, provable with Z3)
-- **Dependency Injection** for I/O dependencies (testable with mocks)
-- **Integration tests** only for verifying real I/O works
-
-```
-┌─────────────────────────────────────────┐
-│          Imperative Shell               │  ← I/O via DI
-│  ┌───────────────────────────────────┐  │
-│  │       Functional Core             │  │  ← Pure functions
-│  │    (all business logic here)      │  │
-│  └───────────────────────────────────┘  │
-└─────────────────────────────────────────┘
-```
+Run `spec-test list-specs` to discover rules, `spec-test verify` to reconcile results and `spec-test docs export` to render feature plans in Nessa Docs. Use `spec-test plan` for native check discovery.
 
 ## Versioning
 
@@ -75,12 +30,3 @@ Examples:
 - Bug fix: 0.3.3 → 0.3.4 ✓
 - New feature: 0.3.3 → 0.4.0 ✓
 - Breaking change: 0.3.3 → 0.4.0 ✓
-
-## Rules
-
-1. Write an issue before writing specs
-2. Every spec must link to an issue
-3. Every spec ID must have a corresponding `@spec` test
-4. Run `spec-test verify` before committing
-5. Prefer pure functions; push side effects to the edges
-6. Use patch versions (0.x.Y) for fixes and optimizations

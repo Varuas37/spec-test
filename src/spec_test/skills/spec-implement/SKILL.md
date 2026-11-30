@@ -3,6 +3,8 @@ name: spec-implement
 description: Implement Code Matching Specs
 ---
 
+Implement the decision recorded in the reviewed feature. Attach each check to its stable rule and required scenario. Preserve the accepted intent and counterexamples for independent diff review via `spec-review`. Exercise the real entry point as well as controlled failures at the boundaries that can affect the rule.
+
 ## Overview
 
 This skill guides you through implementing features that satisfy specifications. The approach emphasizes writing tests first, then implementation, following test-driven development principles.

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Iterator, Optional
 
+from .evidence import is_scenario_name
 from .types import RelatedIssue, SpecRequirement, VerificationType
 
 # Pattern: **SPEC-001**: Description
@@ -11,7 +12,7 @@ from .types import RelatedIssue, SpecRequirement, VerificationType
 # Or with tags: **SPEC-001** [SKIP]: Description
 # Or with multiple tags: **SPEC-001** [manual] [SKIP]: Description
 SPEC_PATTERN = re.compile(
-    r"\*\*([A-Z][A-Z0-9]*-\d+)\*\*"  # **SPEC-001**
+    r"^\s*(?:[-*+]\s+)?\*\*([A-Z][A-Z0-9]*-\d+)\*\*"  # **SPEC-001**
     r"((?:\s*\[\w+\])*)"  # Optional tags like [manual] [SKIP]
     r":\s*(.+?)$",  # : Description
     re.MULTILINE,
@@ -28,40 +29,55 @@ ISSUE_LINK_PATTERN = re.compile(
 )
 
 
-def collect_specs(specs_dir: str | Path) -> list[SpecRequirement]:
-    """
-    Collect all specification requirements from markdown files.
-
-    Args:
-        specs_dir: Directory to search for .md files (recursive within specs/)
-
-    Returns:
-        List of SpecRequirement objects
-    """
-    specs_path = Path(specs_dir)
-    if not specs_path.exists():
-        return []
-
-    specs = []
-    # Collect from all .md files in specs directory (recursive)
-    for md_file in sorted(specs_path.glob("**/*.md")):
-        # Skip files starting with underscore (like _index.md for internal use)
-        if md_file.name.startswith("_"):
-            continue
-        specs.extend(_parse_spec_file(md_file))
-
-    return specs
+def collect_specs(
+    specs_dir: str | Path | None = None, *, project_root: Path = Path(".")
+) -> list[SpecRequirement]:
+    """Read canonical feature rules and legacy specs, or only an explicit directory."""
+    roots = [project_root / specs_dir] if specs_dir is not None else [
+        project_root / "design/features", project_root / "design/specs"
+    ]
+    specs: dict[str, SpecRequirement] = {}
+    for root in roots:
+        for path in sorted(root.glob("**/*.md")):
+            if path.name.startswith("_"):
+                continue
+            for spec in _parse_spec_file(path):
+                if spec.id in specs:
+                    old = specs[spec.id]
+                    raise ValueError(
+                        f"Duplicate requirement ID: {spec.id} at {old.source_file}:{old.source_line}"
+                        f" and {path}:{spec.source_line}"
+                    )
+                specs[spec.id] = spec
+    return list(specs.values())
 
 
 def _parse_spec_file(file_path: Path) -> Iterator[SpecRequirement]:
-    """Parse a single markdown file for spec requirements."""
-    content = file_path.read_text()
+    return parse_spec_text(file_path.read_text(encoding="utf-8"), file_path)
+
+
+def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bool = True) -> Iterator[SpecRequirement]:
+    """Read domain rules from a working file or a historical Git blob."""
     lines = content.split("\n")
 
-    # Extract related issues from file (applies to all specs in file)
-    related_issues = _extract_related_issues(content, file_path)
+    # Keep source positions while hiding fenced examples from both parsers.
+    fence = None
+    for index, line in enumerate(lines):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is not None:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = None
+            lines[index] = "<!-- fenced example -->"
+        elif marker:
+            fence = marker[1]
+            lines[index] = "<!-- fenced example -->"
 
+    related_issues = _extract_related_issues("\n".join(lines), file_path) if include_related_issues else []
+    scenario_line = re.compile(r"^\s*Required scenarios\s*:\s*(.*?)\s*$", re.I)
+    bound_line = 0
     for line_num, line in enumerate(lines, 1):
+        if scenario_line.fullmatch(line) and line_num != bound_line:
+            raise ValueError(f"{file_path}:{line_num}: duplicate or orphan required scenarios declaration")
         match = SPEC_PATTERN.search(line)
         if not match:
             continue
@@ -88,6 +104,16 @@ def _parse_spec_file(file_path: Path) -> Iterator[SpecRequirement]:
         else:
             verification_type = VerificationType.TEST
 
+        scenarios = ()
+        next_line = line_num
+        while next_line < len(lines) and not lines[next_line].strip():
+            next_line += 1
+        if next_line < len(lines) and (declaration := scenario_line.fullmatch(lines[next_line])):
+            bound_line = next_line + 1
+            scenarios = tuple(name.strip() for name in declaration[1].split(","))
+            if not all(is_scenario_name(name) for name in scenarios) or len(set(scenarios)) != len(scenarios):
+                raise ValueError(f"{file_path}:{bound_line}: expected distinct kebab-case required scenarios")
+
         yield SpecRequirement(
             id=spec_id,
             description=description,
@@ -95,6 +121,7 @@ def _parse_spec_file(file_path: Path) -> Iterator[SpecRequirement]:
             source_line=line_num,
             verification_type=verification_type,
             related_issues=related_issues,
+            required_scenarios=scenarios,
             review_notes=_review_notes(lines, line_num) if "ai_review" in tags_lower else None,
         )
 
@@ -119,7 +146,7 @@ def _extract_related_issues(content: str, file_path: Path) -> list[RelatedIssue]
     # Find the Related Issue(s) section
     # Match "## Related Issue" or "## Related Issues"
     section_pattern = re.compile(
-        r"##\s*Related\s+Issues?\s*\n((?:.*\n)*?)(?=\n##|\Z)",
+        r"##\s*Related\s+(?:Issues?|Features?)\s*\n((?:.*\n)*?)(?=\n##|\Z)",
         re.IGNORECASE,
     )
 

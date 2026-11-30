@@ -5,9 +5,14 @@ from spec_test import ContractError, property_test, spec
 from work_budget import plan_work
 
 
-@spec("BUDGET-001", "Earlier requests receive units before later requests")
+@spec("BUDGET-001", "Earlier requests receive units before later requests", scenario="request-order")
 def test_plan_work_in_request_order():
     assert plan_work(7, [3, 8, 2]) == ([3, 4, 0], 0)
+
+
+@spec("BUDGET-001", "With no jobs the entire budget remains", scenario="empty-queue")
+def test_empty_queue():
+    assert plan_work(7, []) == ([], 7)
 
 
 @property_test(

@@ -57,7 +57,7 @@ class Reporter:
         self._print_summary(report)
 
         # Failures detail
-        if report.failing > 0 or report.missing > 0:
+        if report.failing or report.missing or report.unknown:
             self._print_failures(report)
 
     def _status_emoji(self, status: SpecStatus) -> str:
@@ -74,7 +74,8 @@ class Reporter:
         """Get test path or status notes."""
         if result.evidence:
             return ", ".join(
-                f"{check.kind} ({check.runner}): {check.status}" for check in result.evidence
+                f"{check.scenario + ' ' if check.scenario else ''}{check.kind} ({check.runner}): {check.status}"
+                for check in result.evidence
             )
         if result.test:
             return f"[dim]{result.test.test_path}[/dim]"
@@ -111,10 +112,14 @@ class Reporter:
                 self.console.print(
                     f"      [dim]{result.spec.source_file}:{result.spec.source_line}[/dim]"
                 )
+            elif result.status == SpecStatus.UNKNOWN:
+                self.console.print(f"  {result.spec.id}: {result.error_message}", markup=False)
             elif result.status == SpecStatus.FAILING:
                 self.console.print(f"  [red]X {result.spec.id}[/red]: Test failing")
                 if result.test:
                     self.console.print(f"      [dim]{result.test.test_path}[/dim]")
+                if result.error_message:
+                    self.console.print(f"      {result.error_message}", markup=False)
 
     def generate_markdown(self, report: VerificationReport, output: Path):
         """Generate markdown report file."""
@@ -146,6 +151,8 @@ class Reporter:
             )
             desc = result.spec.description.replace("|", "\\|")
 
+            if result.error_message:
+                test_path += f" — {result.error_message}"
             lines.append(f"| {result.spec.id} | {desc} | {status} | `{test_path}` |")
 
         output.write_text("\n".join(lines))

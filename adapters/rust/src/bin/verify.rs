@@ -96,7 +96,7 @@ fn main() -> ExitCode {
     let exhaustive = status(queue_exhaustive);
     // The native runner only reports the checks it actually executed.
     println!(
-        r#"{{"schema_version":1,"checks":[{{"spec_id":"QUEUE-001","kind":"test","runner":"cargo","name":"queue_examples","status":"{examples}"}},{{"spec_id":"QUEUE-001","kind":"property","runner":"cargo","name":"queue_exhaustive","status":"{exhaustive}","details":"Exhaustive 65,536 pairs of u8 inputs; not a solver proof."}}]}}"#
+        r#"{{"schema_version":1,"checks":[{{"spec_id":"QUEUE-001","kind":"test","runner":"cargo","name":"queue_examples","status":"{examples}","scenario":"queue-boundaries"}},{{"spec_id":"QUEUE-001","kind":"property","runner":"cargo","name":"queue_exhaustive","status":"{exhaustive}","scenario":"all-u8-inputs","details":"Exhaustive 65,536 pairs of u8 inputs; not a solver proof."}}]}}"#
     );
     if examples == "passed" && exhaustive == "passed" {
         ExitCode::SUCCESS

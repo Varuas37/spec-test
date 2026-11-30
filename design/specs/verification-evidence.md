@@ -18,3 +18,33 @@ to the [reconciliation property](../../tests/test_dogfood_evidence.py).
 Run `uv run --locked --extra all spec-test check EVID-012` to verify it.
 The generated receipts are test inputs, not solver runs; the resulting
 evidence is a property check of the Python reconciliation behavior.
+
+## Named scenarios and source revisions
+
+Write `Required scenarios: first-request, retry-after-restart` immediately
+after the owning rule. Blank lines are allowed. A local Python test names its
+scenario with `@spec("INV-001", "Retry an accepted delivery", scenario="retry-after-restart")`.
+A property test accepts the same keyword. Each named scenario needs a result of the
+rule's declared evidence kind. The verifier compares the collected pytest item
+with its expected rule, kind and scenario. A passing sibling cannot discharge a
+missing scenario. The report identifies each missing scenario, and shows linked
+failures even when a different check succeeds.
+
+A trusted native runner can add `scenario` on a v1 check and a full Git
+`source_revision` on the receipt or check. Imported results can satisfy named
+scenarios when that revision matches the reviewed clean checkout. Write run
+output outside the checkout or to a deliberately ignored evidence directory.
+Tracked staged or unstaged changes and nonignored untracked files make the
+checkout ineligible for this match. Older rules without named scenarios keep
+their existing receipt behavior. Local pytest runs also work outside Git and
+can exercise a dirty tree directly. `--evidence-output` writes the observed
+checks, including their source revision when known. `--output` writes the
+reconciled report, including scenario obligations for which no check ran.
+
+The Git ID identifies the tracked sources. Ignored files, mutable external
+services, installed dependencies and the behavior of a clock can affect the
+outcome at the same Git revision. The trusted runner owns these assumptions.
+For a rule that depends on them, record the inputs, schedule, configuration
+or fixture alongside the observation, or perform a fresh check against the
+environment under review. The receipt is a record from that runner, and its
+source revision alone cannot establish environmental isolation.

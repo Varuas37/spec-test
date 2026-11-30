@@ -1,46 +1,6 @@
 # spec-test
 
-**Make AI-generated code trustworthy through specification-driven development.**
-
-Stop reviewing code. Start verifying specs.
-
----
-
-## The Problem
-
-AI writes code 100x faster than humans can review it. Traditional code review is now the bottleneck:
-
-```
-Human writes code     -->  Human reviews code     -->  Ship
-      (slow)                    (slow)
-
-AI writes code        -->  Human reviews code     -->  Ship
-      (fast)                    (slow)
-                                  ^
-                            BOTTLENECK
-```
-
-You cannot keep up. And the code AI generates is often correct, but *how do you know?*
-
-## The Solution
-
-**Shift review from CODE to SPECS.**
-
-Specs are 10x smaller than implementations. Passing verification provides evidence for each checked requirement. It does not cover requirements, code paths, or runtime behavior that the checks do not model.
-
-```
-                         +------------------+
-                         |    YOU REVIEW    |
-                         |      SPECS       |
-                         |   (10 minutes)   |
-                         +--------+---------+
-                                  |
-                                  v
-+----------------+     +-------------------+     +-----------------+
-|  AI Generates  | --> |    spec-test      | --> |  Verified Code  |
-|     Code       |     |     VERIFIES      |     |   Ready to Ship |
-+----------------+     +-------------------+     +-----------------+
-```
+Spec-test links the behavior a user asks for to the plan, implementation and checks that exercise it. Write each independently checkable domain rule once, give it a stable ID, and name the scenarios the rule requires. Review the plan and code against that intent. Verification reports the evidence for each rule and any missing or failing cases.
 
 ## Quick Start
 
@@ -63,61 +23,50 @@ pip install spec-test[z3]
 spec-test init
 ```
 
-Creates:
-```
-design/
-  issues/     # Why - intentions, decisions
-  specs/      # What - formal requirements
-  prompts/    # How - AI instructions
-```
+A fresh project gets a feature in `design/features/verification/verify-starter.md`, an agent guide, and the spec-test workflow skills.
 
-### 2. Write an Issue First
+### 2. Write the feature
 
-Document *why* before *what*:
+Keep its intent, domain rules, plan and review in one Markdown file such as `design/features/identity/sign-in.md`. Use an existing rule ID when the behavior already has an owner. Historical `design/issues/`, `design/specs/` and ADR links can remain at their original paths.
 
 ```markdown
-# design/issues/001-user-auth.md
+# Sign in
 
-## Summary
-Add user authentication to the API.
+## User intent
 
-## Motivation
-Users need secure access to their data.
+A returning customer can open their account with valid credentials. A failed attempt should leave the account signed out.
 
-## Decision
-Use JWT tokens with 24h expiry.
+## Requirements
+
+- **AUTH-001**: A customer with valid credentials can sign in.
+  Required scenarios: valid-credentials
+- **AUTH-002**: Invalid credentials leave the account signed out.
+
+## Plan
+
+- [ ] `check-credentials` Exercise the supported sign-in entry point.
+- [ ] `check-account-access` Read the account as the caller after each outcome.
+
+## Adversarial review
+
+A handler could return success and issue a token that never opens the account. Exercise the account read with the issued token.
 ```
 
-### 3. Define Specs
+Review each plan against the original request before implementing. Use `spec-test docs export` to project it into the Nessa Docs reader.
 
-```markdown
-# design/specs/auth.md
-
-## User Authentication
-
-### Related Issue
-- [001-user-auth](../issues/001-user-auth.md)
-
-### Requirements
-- **AUTH-001**: User can login with valid email and password
-- **AUTH-002**: Invalid credentials return 401 error
-- **AUTH-003**: JWT token expires after 24 hours
-- **AUTH-010** [integration]: User session persists to database
-```
-
-### 4. Implement with Tests
+### 3. Implement with Tests
 
 ```python
 from spec_test import spec
 
-@spec("AUTH-001", "User can login with valid email and password")
+@spec("AUTH-001", "User can login with valid email and password", scenario="valid-credentials")
 def test_login_success():
     result = login("user@example.com", "password123")
     assert result.success
     assert result.token is not None
 ```
 
-### 5. Add Runtime Contracts
+### 4. Add Runtime Contracts
 
 ```python
 from spec_test import contract
@@ -139,7 +88,7 @@ def login(email: str, password: str) -> LoginResult:
     return LoginResult(success=False, token=None)
 ```
 
-### 6. Verify
+### 5. Verify
 
 ```bash
 $ spec-test verify
@@ -148,12 +97,8 @@ $ spec-test verify
 │   Specification Verification Report     │
 ╰─────────────────────────────────────────╯
 
-✓ AUTH-001: User can login with valid email and password
-✓ AUTH-002: Invalid credentials return 401 error
-✓ AUTH-003: JWT token expires after 24 hours
-! AUTH-010: No test
-
-Summary: 3 passing, 0 failing, 1 missing
+✓ AUTH-001: A customer with valid credentials can sign in.
+! AUTH-002: No test
 ```
 
 ## Architecture: Functional Core, Imperative Shell
@@ -327,29 +272,10 @@ spec-test is designed for AI-assisted development.
 ### Workflow
 
 ```
-Write Issue --> Define Specs --> Implement Code --> Verify --> Review
-    |               |                 |               |          |
-  (why)           (what)            (how)          (check)    (approve)
+User intent → Draft rules and plan → Independent adversarial review → Implement → Verify
 ```
 
-### Add to CLAUDE.md
-
-```markdown
-## Specification-Driven Development
-
-This project uses spec-test. Every behavior must be backed by a passing test.
-
-## Architecture
-- Pure functions for business logic (Functional Core)
-- Dependency Injection for I/O (Imperative Shell)
-- Integration tests only for verifying real I/O
-
-## Rules
-1. Write an issue before writing specs
-2. Every spec ID must have a corresponding @spec test
-3. Run `spec-test verify` before committing
-4. Prefer pure functions; push side effects to edges
-```
+The feature owns the user's intent, rule definitions, required scenarios and plan. Have a fresh reviewer read the original request and the actual feature. The [Nessa spec-test skill](https://github.com/nessalabs/skills/tree/wip/skills/engineering/spec-test) guides independent plan review. Give the code reviewer those same obligations and the observed evidence alongside the [Nessa pull-requests skill](https://github.com/nessalabs/skills/tree/wip/skills/engineering/pull-requests). Record findings in the existing feature and code review. See the [review workflow](src/spec_test/skills/spec-review/SKILL.md) and [Nessa installation options](https://github.com/nessalabs/skills#installation).
 
 ### AI Agent Skills
 
@@ -361,8 +287,9 @@ spec-test init
 
 Installs skills to `.claude/skills/`:
 - `spec-workflow/SKILL.md` - Complete development workflow
-- `spec-issue/SKILL.md` - Writing issues
-- `spec-feature/SKILL.md` - Defining specifications
+- `spec-issue/SKILL.md` - Following historical issue briefs
+- `spec-feature/SKILL.md` - Writing user intent, rules and the feature plan
+- `spec-review/SKILL.md` - Independent plan and code review
 - `spec-implement/SKILL.md` - Implementation with architecture principles
 - `spec-verify/SKILL.md` - Running verification
 
@@ -373,11 +300,19 @@ spec-test verify              # Verify all specs have passing tests
 spec-test verify --proofs --proof-module my_package.proofs --fail-on-unknown
 spec-test verify --coverage   # Include code coverage analysis
 spec-test list-specs          # List all specifications
-spec-test list-specs -i       # Show related issues for each spec
+spec-test list-specs -i       # Show related planning links for each rule
+spec-test docs export --root . # Render feature plans for Nessa Docs
+spec-test impact HEAD~1 HEAD   # Explain changed rules across committed revisions
 spec-test check AUTH-001      # Verify single spec
 spec-test init                # Initialize spec-test in a project
 spec-test context             # Output CLAUDE.md for LLM context
 ```
+
+## Browse a feature plan and explain a change
+
+Edit the feature under `design/features/<context>/`, then run `spec-test docs export --root .` and open that project in Nessa Docs. The Details view shows the intent, assumptions and review from the brief. Give a checklist item under `## Plan` a stable ID (for example, ``- [ ] \`record-delivery\` Record the accepted delivery``) to put it in the native Work view. Task progress belongs in Nessa Docs' work records. Export creates proposed pages and preserves project-owned pages and reference settings. A generated page that someone edits raises a conflict on the next export. Source briefs remain the place to revise a plan.
+
+For change explanations, declare the dependencies you know in `design/impact.toml`. The [Receiving map](examples/receiving/design/impact.toml) links the receipt writer to stored receipts, the stock reader and the inventory rule. Run `spec-test impact BASE HEAD --root PROJECT` on two commits. Read the old and new paths, the required scenarios, and the reported gaps. Entity comparisons currently cover Python declarations. File and declared state edges can cross other source files within the project. Dynamic calls, external services and environmental inputs require explicit knowledge. Keep full CI while evaluating selective execution against failing changes.
 
 ## Roadmap
 
@@ -388,7 +323,7 @@ spec-test context             # Output CLAUDE.md for LLM context
 - [x] `old()` support for comparing pre/post state
 - [x] Z3 proofs for single-return integer/Boolean functions
 - [ ] Broader proof support and per-spec proof evidence in the main report
-- [x] Issues-first workflow with `design/` structure
+- [x] Feature-first workflow with `design/features/<bounded-context>/`
 - [x] AI agent skills
 - [ ] Hypothesis property testing integration
 - [ ] Spec coverage reporting
@@ -417,14 +352,6 @@ counting that work as verified.
 ## License
 
 MIT
-
----
-
-**Stop reviewing code. Start verifying specs.**
-
-```bash
-pip install spec-test
-```
 
 ## Verification evidence and native adapter pilots
 
@@ -513,3 +440,43 @@ Use repository-relative working directories and argument arrays. An agent can
 inspect or propose this config without executing anything. A native command
 passing is not a spec-level receipt; use `spec-test verify --evidence …` for
 requirement outcomes and optional prover receipts.
+
+### Run tests directly linked to changed files
+
+From the project root, generate a current v1 trace index and pass it to the existing runner. This example uses the TypeScript pilot after its dependencies have been installed.
+
+```sh
+node adapters/typescript/trace.mjs adapters/typescript/src/queue.ts \
+  adapters/typescript/test/queue.test.ts > /tmp/spec-test-ts-index.json
+spec-test run-checks --since HEAD --index /tmp/spec-test-ts-index.json --trust-repo
+```
+
+`--since HEAD` compares HEAD with the working tree. Use a base commit or a merge base to include committed branch changes. The command includes untracked, non-ignored files under `--root` and considers both names on a rename. Trace paths are relative to that root. Repeat `--index` for additional current indexes and keep generated indexes outside the checkout or in an ignored directory.
+
+For each changed implementation file, spec-test runs the verification symbols linked to its rule IDs in the same language. For a changed verification file, it runs the indexed verification symbols in that file. A target reached multiple times executes once. Output names the changed path, rule, native test and outcome. Direct selection depends on the supplied index; v1 has no revision or completeness attestation, and this command follows no downstream dependencies.
+
+The TypeScript runner supports the pilot’s top-level `specTest` and `specProperty` calls in packages with the plain `vitest run` test script and Vitest 4 installed. Python accepts supplied v1 rows with language `python` and exact pytest symbols such as `test_release` or `TestRelease::test_paid`, including their collected parameterizations. The repository ships source-index producers for TypeScript and Rust. Rust/Kani proof symbols, arbitrary annotated helpers and custom runner commands currently report incomplete. Use the normal project verification workflow for these.
+
+Exit **0** means the directly selected tests ran and passed. Exit **1** means a selected run failed. Exit **2** means empty, incomplete, or invalid selection, including unmapped files and skipped or missing targets. On a mixed diff the mapped tests still run and every unmapped path is printed. To execute the ordinary native plan, omit both `--since` and `--index`.
+
+### Execute downstream rules affected by a Git diff
+
+```sh
+spec-test run-checks --root . --since HEAD --impact --trust-repo --result-json /tmp/impact-result.json
+```
+
+A changed writer can break an unchanged reader. This mode follows the dependency paths in both the base commit and the working tree, including declared state, event, and configuration dependencies. It prints the paths, runs each affected rule's collected pytest cases (including parameterizations), and records the observed test IDs and outcomes.
+
+A project can attest that it has reviewed the downstream dependencies of specific files. In `design/impact.toml`, list those filenames before the dependency table. For example:
+
+```toml
+closed_files = ["writer.py"]
+[depends_on]
+"state:receipts" = ["writer.py::record"]
+"reader.py::count" = ["state:receipts"]
+"READ-001" = ["reader.py::count"]
+```
+
+This declaration is a maintained assertion about the project. An undeclared database reader, callback or remote service can invalidate it. Only claim closure when all consumer rules are represented. A narrower run requires closure for every changed file on both sides, a dependency path to a known rule, required scenarios in the spec, and runnable pytest bindings. An opaque change, modified dependency map or incomplete inventory widens execution to the configured native project suite. Pytest can account for tests it collects or explicitly deselects. A custom collector that silently hides an undeclared variant before discovery falls outside this guarantee. Coverage ends at the configured project boundary. External services need their own checks or a configured cross-service test.
+
+The JSON distinguishes selected execution and full fallback, gives the reasons, and names tests that actually reached the call phase. Exit 1 means a check failed. Exit 2 means evidence is incomplete or no tests ran. Selective downstream execution currently supports pytest. Rust, TypeScript and custom plans run through their existing commands on fallback and lack per-scenario receipts in this mode.

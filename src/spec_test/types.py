@@ -49,6 +49,15 @@ class SpecRequirement:
     verification_type: VerificationType = VerificationType.TEST
     related_issues: list[RelatedIssue] = field(default_factory=list)
     review_notes: Optional[str] = None
+    required_scenarios: tuple[str, ...] = ()
+
+    @property
+    def feature_owned(self) -> bool:
+        return any(p.name == 'features' and p.parent.name == 'design' for p in self.source_file.parents)
+
+    @property
+    def has_valid_origin(self) -> bool:
+        return (self.feature_owned or self.has_issue) and all(link.exists for link in self.related_issues)
 
     def __hash__(self):
         return hash(self.id)
@@ -68,6 +77,7 @@ class SpecTest:
     test_file: Path
     test_line: int
     evidence_kind: str = "test"
+    scenario: Optional[str] = None
 
 
 @dataclass
