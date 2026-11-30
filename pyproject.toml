@@ -1,6 +1,6 @@
 [project]
 name = "spec-test"
-version = "0.3.4"
+version = "0.4.0"
 description = "Make AI-generated code trustworthy through mathematical verification"
 authors = [{ name = "Pulse Team" }]
 readme = "README.md"
@@ -12,6 +12,8 @@ dependencies = [
     "rich>=13.0.0",
     "typer>=0.9.0",
     "pydantic>=2.0.0",
+    "pyyaml>=6.0",
+    "filelock>=3.13",
 ]
 
 [project.optional-dependencies]

@@ -2,7 +2,6 @@
 
 import subprocess
 import sys
-from pathlib import Path
 
 from spec_test import specs
 
@@ -11,20 +10,17 @@ from spec_test import specs
 def test_starter_verification_reports_passing_and_missing_evidence(tmp_path):
     cli = [sys.executable, "-m", "spec_test.cli"]
     subprocess.run([*cli, "init", str(tmp_path)], check=True, capture_output=True)
-    spec_path = tmp_path / "design/specs/example.md"
-    bundled_reference = Path(__file__).resolve().parents[1] / "design/specs/example.md"
-    assert spec_path.read_text() == bundled_reference.read_text()
     tests = tmp_path / "tests"
     tests.mkdir(exist_ok=True)
     (tests / "test_demo.py").write_text(
         'from spec_test import spec\n'
-        '@spec("EXAMPLE-001", "A passing starter check")\n'
+        '@spec("EXAMPLE-001", "A passing starter check", scenario="passing-check")\n'
         'def test_demo():\n'
         '    assert True\n'
     )
     run = subprocess.run(
-        [*cli, "verify", "-s", str(spec_path.parent), "-t", str(tests),
-         "--require-issues", "--evidence-output", str(tmp_path / "checks.json")],
+        [*cli, "verify", "-t", str(tests),
+         "--require-features", "--evidence-output", str(tmp_path / "checks.json")],
         text=True, capture_output=True, cwd=tmp_path,
     )
     assert run.returncode == 2, run.stdout + run.stderr
@@ -49,3 +45,17 @@ def test_init_installs_polyglot_guidance_at_skill_paths(tmp_path):
     assert 'specProperty("QUEUE-001"' in implement
     assert "spec-test trace" in verify and "--evidence" in verify
     assert "do not require Kani" in verify
+
+
+def test_init_preserves_legacy_project_with_existing_specs(tmp_path):
+    legacy = tmp_path / "design/specs/example.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("- **EXAMPLE-001**: My original definition.")
+    issue = tmp_path / "design/issues/original.md"
+    issue.parent.mkdir()
+    issue.write_text("# Original brief")
+    cli = [sys.executable, "-m", "spec_test.cli"]
+    subprocess.run([*cli, "init", str(tmp_path)], check=True, capture_output=True)
+    assert legacy.read_text() == "- **EXAMPLE-001**: My original definition."
+    assert issue.read_text() == "# Original brief"
+    assert list((tmp_path / "design/features").rglob("*.md")) == []

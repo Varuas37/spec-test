@@ -23,7 +23,7 @@ PYTHONPATH=. spec-test verify --require-issues --proofs --proof-module work_budg
 cat "$evidence_dir/budget.json"
 ```
 
-The [requirement file](design/specs/work-budget.md) links the [design
+The [requirement file](design/features/planning/work-budget.md) links the [design
 decision](design/issues/work-budget.md) and the actual code. The checks serve
 different purposes:
 

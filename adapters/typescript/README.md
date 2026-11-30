@@ -52,3 +52,10 @@ The ts index uses the same schema as Rust; repeat `--index` to combine
 languages. Every represented language must provide both roles on its own.
 TypeScript Vitest results are separate evidence; this trace is not a solver
 proof.
+
+When a feature declares named scenarios, pass its stable name as the fourth
+argument of `specTest` or `specProperty`, after the test function. The Vitest
+reporter attaches the scenario to the actual result and records the Git
+revision when the tree is clean at both ends of the run. Import its receipt
+with `spec-test verify --evidence .vitest/spec-evidence.json` against the same
+clean checkout.

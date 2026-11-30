@@ -89,3 +89,12 @@ The Markdown declaration owns the requirement wording. CI checks the presence
 of both roles and rejects unknown IDs and duplicate links. The index is a
 navigation aid, not a result: a label does not prove that a harness ran or
 passed. For that use separately produced evidence with `spec-test verify`.
+
+For rules that require named scenarios, run the Cargo producer through
+`python verify_scenarios.py` in an environment with spec-test installed.
+Redirect stdout to a file outside the checkout or to an ignored evidence
+directory. The wrapper records the Git revision when the source tree is clean
+before and after Cargo builds and runs the checks. Import that file with
+`spec-test verify --evidence PATH` from the same clean revision. The example
+test names its scenario `queue-boundaries` and the finite property names
+`all-u8-inputs`.

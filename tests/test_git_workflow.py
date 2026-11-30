@@ -134,7 +134,7 @@ def test_hook_blocks_failing_specs(tmp_path):
     (tests_dir / "test_fail.py").write_text("""
 from spec_test import spec
 
-@spec("EXAMPLE-001", "Test")
+@spec("EXAMPLE-001", "Test", scenario="passing-check")
 def test_fail():
     assert False
 """)
@@ -195,7 +195,7 @@ def test_hook_allows_passing_specs(tmp_path):
     (tests_dir / "test_pass.py").write_text("""
 from spec_test import spec
 
-@spec("EXAMPLE-001", "Test 1")
+@spec("EXAMPLE-001", "Test 1", scenario="passing-check")
 def test_1():
     assert True
 

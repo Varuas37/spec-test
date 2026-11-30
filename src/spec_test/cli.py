@@ -61,7 +61,7 @@ def main(
 @app.command()
 def trace(
     index: list[Path] = typer.Option(..., "--index", help="Versioned source annotation index (repeatable)"),
-    specs_dir: Path = typer.Option(Path("design/specs"), "--specs"),
+    specs_dir: Optional[Path] = typer.Option(None, "--specs"),
     required: Optional[list[str]] = typer.Option(None, "--require", help="Required spec ID"),
 ) -> None:
     """List source links for requirements. Trace links are not verification evidence."""
@@ -75,11 +75,11 @@ def trace(
 
 @app.command()
 def verify(
-    specs_dir: Path = typer.Option(
-        Path("design/specs"),
+    specs_dir: Optional[Path] = typer.Option(
+        None,
         "--specs",
         "-s",
-        help="Directory containing spec markdown files",
+        help="Read only this directory (default: design/features and design/specs)",
     ),
     tests_dir: Path = typer.Option(
         Path("tests"),
@@ -141,8 +141,11 @@ def verify(
     scope: Optional[Path] = typer.Option(
         None, "--scope", help="Reviewed TOML deferrals; still reports every requirement"
     ),
+    evidence_revision: Optional[str] = typer.Option(
+        None, "--evidence-revision", help="Require every imported check to identify this source revision"
+    ),
     require_issues: bool = typer.Option(
-        False, "--require-issues", "--check-issues", help="Require valid local issue links"
+        False, "--require-features", "--require-issues", "--check-issues", help="Require feature ownership or valid local planning links"
     ),
 ):
     """
@@ -175,7 +178,7 @@ def verify(
     )
 
     try:
-        external = [check for path in receipts or [] for check in load_evidence(path)]
+        external = [check for path in receipts or [] for check in load_evidence(path, expected_revision=evidence_revision)]
         proof_checks = _run_proofs(verbose) if proofs else []
         report = verifier.verify(verbose=verbose, evidence=tuple(external + proof_checks))
         known = {result.spec.id for result in report.results}
@@ -187,13 +190,13 @@ def verify(
         if evidence_output:
             write_evidence(evidence_output, report.evidence)
     except (OSError, ValueError) as exc:
-        console.print(str(exc), markup=False)
+        typer.echo(str(exc))
         raise typer.Exit(code=5) from exc
 
     bad_links = {}
     for result in report.results:
         spec = result.spec
-        if not spec.related_issues or any(not issue.exists for issue in spec.related_issues):
+        if not spec.has_valid_origin:
             bad_links.setdefault(str(spec.source_file), []).append(spec.id)
     for file, ids in sorted(bad_links.items()):
         console.print(
@@ -364,16 +367,17 @@ def _run_coverage(tests_dir: Path, source_dir: Optional[Path], verbose: bool) ->
 
 @app.command()
 def list_specs(
-    specs_dir: Path = typer.Option(
-        Path("design/specs"),
+    specs_dir: Optional[Path] = typer.Option(
+        None,
         "--specs",
         "-s",
-        help="Directory containing spec markdown files",
+        help="Read only this directory (default: design/features and design/specs)",
     ),
     tests_dir: Path = typer.Option(Path("tests"), "--tests", "-t", help="Test discovery root"),
     show_issues: bool = typer.Option(
         False,
         "--show-issues",
+        "--show-features",
         "-i",
         help="Show related issue status for each spec",
     ),
@@ -387,7 +391,7 @@ def list_specs(
 
     # Count specs with/without issues
     with_issues = sum(
-        1 for s in specs if s.has_issue and all(issue.exists for issue in s.related_issues)
+        1 for s in specs if s.has_valid_origin
     )
     without_issues = len(specs) - with_issues
 
@@ -407,13 +411,17 @@ def list_specs(
             console.print("    [property] linked test (not run)", markup=False)
         console.print(f"    [dim]{spec.source_file}:{spec.source_line}[/dim]")
 
+        if spec.required_scenarios:
+            console.print("    Required scenarios: " + ", ".join(spec.required_scenarios), markup=False)
         if show_issues:
+            if spec.feature_owned:
+                console.print(f"    Feature: {spec.source_file}", markup=False)
             if spec.has_issue:
                 for issue in spec.related_issues:
                     exists = issue.exists
                     status = "[green]✓[/green]" if exists else "[red]✗ not found[/red]"
                     console.print(f"    Issue: {status} {issue.title}")
-            else:
+            elif not spec.feature_owned:
                 console.print(f"    Issue: [yellow]⚠ No related issue[/yellow]")
 
     console.print()
@@ -422,7 +430,7 @@ def list_specs(
 @app.command()
 def check(
     spec_id: str = typer.Argument(..., help="Spec ID to check (e.g., AUTH-001)"),
-    specs_dir: Path = typer.Option(Path("design/specs"), "--specs", "-s"),
+    specs_dir: Optional[Path] = typer.Option(None, "--specs", "-s"),
     tests_dir: Path = typer.Option(Path("tests"), "--tests", "-t"),
 ):
     """Check a single specification."""
@@ -448,7 +456,7 @@ def check(
 
 @app.command("review-packet")
 def review_packet(
-    specs_dir: Path = typer.Option(Path("design/specs"), "--specs", "-s"),
+    specs_dir: Optional[Path] = typer.Option(None, "--specs", "-s"),
     output: Path = typer.Option(..., "--output", "-o"),
 ):
     """Export manual/AI-assisted review inputs without calling an external service."""
@@ -476,6 +484,27 @@ def review_packet(
     console.print(f"Prepared {len(packet)} unverified review items.")
 
 
+_DEFAULT_AGENT_CONTEXT = """# Spec-test agent instructions
+
+Write new features in `design/features/<bounded-context>/<feature>.md`. Start with **User intent**, name the domain rules, and describe the observations and assumptions under which each rule holds. Use the existing owner and retain its rule ID when changing behavior. Legacy specs, issues and architectural decisions remain linkable.
+
+Use `spec-feature` and the Nessa `spec-test` skill to prepare the plan and its independent adversarial review. Link each required scenario to an executed check. The code reviewer uses the accepted intent, obligations, implementation and observed results. Follow `spec-review` for the handoff. Record review decisions in the feature and evidence in verification output.
+
+```markdown
+- **CART-001**: Opening a confirmed order shows the agreed price.
+  Required scenarios: open-after-confirmation, open-after-price-change
+```
+
+```python
+@spec("CART-001", "Retain the agreed price", scenario="open-after-price-change")
+def test_agreed_price_survives_price_change():
+    ...
+```
+
+Run `spec-test list-specs` to discover rules, `spec-test verify` to reconcile results and `spec-test docs export` to render feature plans in Nessa Docs. Use `spec-test plan` for native check discovery.
+"""
+
+
 @app.command()
 def context(
     path: Path = typer.Argument(
@@ -493,63 +522,10 @@ def context(
 
     if not claude_md.exists():
         # Try to output a default CLAUDE.md template
-        default_content = """# CLAUDE.md - Agent Instructions
-
-## Specification-Driven Development
-
-This project uses `spec-test` for specification-driven development.
-
-## Workflow
-
-1. **Issues** document intentions in `design/issues/`
-2. **Specs** define requirements in `design/specs/`
-3. **Tests** use `@spec("ID", "description")` decorator
-4. **Run** `spec-test verify` to check all specs have passing tests
-
-## Directory Structure
-
-```
-design/
-  issues/    # Why - intentions, pros/cons, context
-  specs/     # What - formal requirements
-  prompts/   # How - AI agent instructions
-```
-
-## Spec Format
-
-```markdown
-- **PREFIX-001**: Description of requirement
-```
-
-## Test Format
-
-```python
-from spec_test import spec
-
-@spec("PREFIX-001", "Description")
-def test_something():
-    assert result == expected
-```
-
-## Commands
-
-```bash
-spec-test verify          # Check all specs have passing tests
-spec-test list-specs      # List all specs
-spec-test check PREFIX-001  # Check single spec
-```
-
-## Rules
-
-1. Write an issue before writing specs
-2. Every spec must link to an issue
-3. Every spec ID must have a corresponding `@spec` test
-4. Run `spec-test verify` before committing
-"""
         console.print(
             "[yellow]No CLAUDE.md found. Here's the default spec-test context:[/yellow]\n"
         )
-        console.print(default_content)
+        console.print(_DEFAULT_AGENT_CONTEXT)
         return
 
     content = claude_md.read_text()
@@ -702,122 +678,27 @@ def init(
     ),
 ):
     """Initialize spec-test in a project."""
-    # Create design directory structure
     design_dir = path / "design"
-    specs_dir = design_dir / "specs"
-    issues_dir = design_dir / "issues"
-    prompts_dir = design_dir / "prompts"
+    features_dir = design_dir / "features"
+    features_dir.mkdir(parents=True, exist_ok=True)
+    (design_dir / "prompts").mkdir(exist_ok=True)
+    console.print(f"Created {design_dir}/ (features/, prompts/)")
 
-    for d in [specs_dir, issues_dir, prompts_dir]:
-        d.mkdir(parents=True, exist_ok=True)
-    console.print(f"Created {design_dir}/ (specs/, issues/, prompts/)")
-
-    # Create example spec file
-    example_spec = specs_dir / "example.md"
-    if not example_spec.exists():
-        example_spec.write_text("""# Example Specification
-
-## Overview
-This is an example specification file. Replace with your actual specs.
-
-## Related Issue
-- [ISSUE-001](../issues/001-example.md)
-
-## Requirements
-
-### Core Features
-- **EXAMPLE-001**: A starter requirement with passing evidence is reported as passing.
-- **EXAMPLE-002**: A starter requirement without evidence is reported as missing and verification exits nonzero.
-- **EXAMPLE-003** [manual]: Code follows project naming conventions
-""")
-
-    # Create example issue file
-    example_issue = issues_dir / "001-example.md"
-    if not example_issue.exists():
-        example_issue.write_text("""# ISSUE-001: Example Feature
-
-## Summary
-Brief description of what this feature/change is about.
-
-## Motivation
-Why are we doing this? What problem does it solve?
-
-## Detailed Description
-Full details of the intended behavior, edge cases, and considerations.
-
-## Pros
-- List benefits
-
-## Cons
-- List drawbacks or trade-offs
-
-## Related Specs
-- [EXAMPLE-001](../specs/example.md)
-- [EXAMPLE-002](../specs/example.md)
-
-## Status
-- [ ] Issue written
-- [ ] Specs defined
-- [ ] Implementation complete
-- [ ] Tests passing
-""")
+    # Existing projects already have their own requirements and rule IDs.
+    if not any(
+        next(directory.rglob("*.md"), None)
+        for directory in (features_dir, design_dir / "specs", design_dir / "issues")
+    ):
+        example = features_dir / "verification" / "verify-starter.md"
+        example.parent.mkdir(exist_ok=True)
+        template = resources.files("spec_test").joinpath("templates", "starter-feature.md")
+        example.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+        console.print(f"Created {example}")
 
     # Create CLAUDE.md with spec-test instructions
     claude_md = path / "CLAUDE.md"
     if not claude_md.exists():
-        claude_md.write_text("""# CLAUDE.md - Agent Instructions
-
-## Specification-Driven Development
-
-This project uses `spec-test` for specification-driven development.
-
-## Workflow
-
-1. **Issues** document intentions in `design/issues/`
-2. **Specs** define requirements in `design/specs/`
-3. **Tests** use `@spec("ID", "description")` decorator
-4. **Run** `spec-test verify` to check all specs have passing tests
-
-## Directory Structure
-
-```
-design/
-  issues/    # Why - intentions, pros/cons, context
-  specs/     # What - formal requirements
-  prompts/   # How - AI agent instructions
-```
-
-## Spec Format
-
-```markdown
-- **PREFIX-001**: Description of requirement
-```
-
-## Test Format
-
-```python
-from spec_test import spec
-
-@spec("PREFIX-001", "Description")
-def test_something():
-    assert result == expected
-```
-
-## Commands
-
-```bash
-spec-test verify          # Check all specs have passing tests
-spec-test list-specs      # List all specs
-spec-test check PREFIX-001  # Check single spec
-```
-
-## Rules
-
-1. Write an issue before writing specs
-2. Every spec must link to an issue
-3. Every spec ID must have a corresponding `@spec` test
-4. Run `spec-test verify` before committing
-""")
+        claude_md.write_text(_DEFAULT_AGENT_CONTEXT)
         console.print("Created CLAUDE.md")
 
     # Install AI agent skills
@@ -827,10 +708,7 @@ spec-test check PREFIX-001  # Check single spec
         console.print("Installed skills to .claude/skills/:")
         for skill in installed_skills:
             console.print(f"  - {skill}")
-        console.print("\n[yellow]To use these skills with Claude Code:[/yellow]")
-        console.print("  Add them to your agent system by running:")
-        console.print("  [dim]claude-code skills add .claude/skills/*[/dim]")
-        console.print("  Then you can use them with: /spec-workflow, /spec-issue, etc.")
+        console.print("Start new features with spec-feature and hand the plan to spec-review.")
 
     # Set up git workflow if requested
     if enable_git_workflow:
@@ -861,10 +739,49 @@ def plan(
     typer.echo(json.dumps(result.as_dict(), indent=2))
 
 
+docs = typer.Typer(help="Render the project's domain feature plans.")
+app.add_typer(docs, name="docs")
+
+
+@docs.command("export")
+def docs_export(root: Path = typer.Option(Path("."), "--root", help="Project containing design/features")) -> None:
+    """Render feature plans as native Nessa Docs pages in docs/state."""
+    from yaml import YAMLError
+    from .docs_export import export_docs
+
+    try:
+        result = export_docs(root)
+    except (OSError, ValueError, YAMLError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    typer.echo(json.dumps(result, indent=2))
+
+
+@app.command()
+def impact(
+    base: str = typer.Argument(..., help="Base Git revision"),
+    head: str = typer.Argument("HEAD", help="Target Git revision"),
+    root: Path = typer.Option(Path("."), "--root", help="Project directory"),
+) -> None:
+    """Explain which rules a committed change may affect. Always retain full CI."""
+    from .impact import explain_impact
+
+    try:
+        result = explain_impact(root, base, head)
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    typer.echo(json.dumps(result, indent=2))
+
+
 @app.command("run-checks")
 def run_checks(
     root: Path = typer.Option(Path("."), "--root", help="Repository or project directory"),
     trust_repo: bool = typer.Option(False, "--trust-repo", help="Authorize execution of repository code"),
+    since: Optional[str] = typer.Option(None, "--since", help="Base revision for diff-based execution"),
+    impact_mode: bool = typer.Option(False, "--impact", help="Follow downstream rules; widen to the native suite on uncertainty"),
+    result_json: Optional[Path] = typer.Option(None, "--result-json", help="Write fresh impact execution observations to JSON"),
+    index: Optional[list[Path]] = typer.Option(None, "--index", help="Supplied v1 trace index for direct selection (repeatable, omit with --impact)"),
 ) -> None:
     """Run planned native checks in a trusted checkout; does not satisfy spec IDs by itself."""
     if not trust_repo:
@@ -872,6 +789,26 @@ def run_checks(
         raise typer.Exit(2)
     try:
         root = root.resolve(strict=True)
+        if impact_mode:
+            if not since or index:
+                raise ValueError("--impact requires --since BASE and uses design/impact.toml instead of a trace index")
+            from .downstream import run_impact
+
+            outcome = run_impact(root, since)
+            print(f"Execution scope: {outcome['scope']}")
+            for reason in outcome["reasons"]:
+                print(reason)
+            if result_json:
+                result_json.write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
+            raise typer.Exit(outcome["exit_code"])
+        if result_json:
+            raise ValueError("--result-json requires --impact")
+        if bool(index) != (since is not None):
+            raise ValueError("Supply --since BASE and at least one --index together")
+        if since is not None:
+            from .direct import run_direct
+
+            raise typer.Exit(run_direct(root, since, index or []))
         result = repo_plan.discover(root)
         for note in result.notes:
             typer.echo(note, err=True)

@@ -63,14 +63,15 @@ def _load_links(path: Path) -> list[TraceLink]:
     return sorted(links)
 
 
-def build_trace(specs_dir: Path, indexes: list[Path], required: list[str]) -> dict:
+def build_trace(specs_dir: Path | None, indexes: list[Path], required: list[str], *,
+                project_root: Path = Path("."), allow_empty: bool = False) -> dict:
     """Report linked locations; no source annotation marks verification as passed."""
     links = sorted(link for index in indexes for link in _load_links(index))
     keys = [(link.spec_id, link.role, link.language, link.file, link.symbol) for link in links]
     if len(set(keys)) != len(keys):
         raise ValueError("Duplicate trace across source indexes")
     requirements = {}
-    for spec in collect_specs(specs_dir):
+    for spec in collect_specs(specs_dir, project_root=project_root):
         if spec.id in requirements:
             raise ValueError(f"Duplicate requirement ID: {spec.id}")
         requirements[spec.id] = spec
@@ -79,7 +80,7 @@ def build_trace(specs_dir: Path, indexes: list[Path], required: list[str]) -> di
     for link in links:
         rows.setdefault(link.spec_id, []).append(link)
     ids = set(required) | set(rows)
-    if not ids:
+    if not ids and not allow_empty:
         raise ValueError("No trace links found; use --require ID to guard expected links")
     output = []
     for spec_id in sorted(ids):

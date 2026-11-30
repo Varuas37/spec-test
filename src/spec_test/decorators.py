@@ -6,6 +6,8 @@ from typing import Callable, Optional
 
 import pytest
 
+from .evidence import is_scenario_name
+
 # Global registry: spec_id -> list of test paths
 _spec_registry: dict[str, list[dict]] = {}
 
@@ -14,6 +16,8 @@ def spec(
     spec_id: str,
     description: str,
     verification_notes: Optional[str] = None,
+    *,
+    scenario: Optional[str] = None,
 ):
     """
     Decorator that links a test function to a specification requirement.
@@ -28,6 +32,9 @@ def spec(
         def test_create_token_returns_valid_jwt():
             ...
     """
+
+    if scenario is not None and not is_scenario_name(scenario):
+        raise ValueError("scenario must be a kebab-case name")
 
     def decorator(func: Callable) -> Callable:
         # Register this test
@@ -46,6 +53,8 @@ def spec(
         func._spec_id = spec_id
         func._spec_description = description
         func._spec_notes = verification_notes
+        func._spec_scenario = scenario
+        func._spec_links = (*getattr(func, "_spec_links", ()), (spec_id, "test", scenario))
 
         # Add pytest marker for filtering: pytest -m "spec"
         marked = pytest.mark.spec(func)
@@ -111,6 +120,7 @@ def specs(*spec_ids: str):
             )
 
         func._spec_ids = spec_ids
+        func._spec_links = (*getattr(func, "_spec_links", ()), *((sid, "test", None) for sid in spec_ids))
 
         # Add markers
         marked = pytest.mark.spec(func)

@@ -100,7 +100,7 @@ def discover(root: Path) -> Plan:
     if pyproject.is_file():
         tools = _read_toml(root, "pyproject.toml").get("tool", {})
         pytest_config |= isinstance(tools, dict) and "pytest" in tools
-    if pytest_config or (pyproject.is_file() and (root / "tests").is_dir()):
+    if pytest_config or (pyproject.is_file() and (root / "tests").is_dir()) or any((root / "tests").glob("test_*.py")):
         # Bind the invoking interpreter, not an arbitrary repo executable.
         checks.append(Check("python", "python", ".", [sys.executable, "-m", "pytest"]))
     elif pyproject.is_file():

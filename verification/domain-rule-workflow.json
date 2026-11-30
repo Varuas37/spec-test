@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "checks": [
+    {
+      "spec_id": "FLOW-001",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_docs_export.py::test_publish_plan",
+      "status": "passed",
+      "details": null,
+      "scenario": "publish-plan"
+    },
+    {
+      "spec_id": "FLOW-001",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_docs_export.py::test_protect_authored_page",
+      "status": "passed",
+      "details": null,
+      "scenario": "protect-authored-page"
+    },
+    {
+      "spec_id": "FLOW-002",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_required_scenarios.py::test_missing_case",
+      "status": "passed",
+      "details": null,
+      "scenario": "missing-case"
+    },
+    {
+      "spec_id": "FLOW-003",
+      "kind": "test",
+      "runner": "pytest",
+      "name": "tests/test_impact.py::test_removed_edge_survives_only_in_old_graph",
+      "status": "passed",
+      "details": null,
+      "scenario": "removed-edge"
+    }
+  ]
+}

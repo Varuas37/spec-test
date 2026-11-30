@@ -13,7 +13,7 @@ specTest("QUEUE-001", "handles zero, full, and malformed queue states", () => {
   expect(() => enqueue(0, 256)).toThrow(ContractError);
   expect(() => enqueue(0.5, 1)).toThrow(ContractError);
   expect(() => enqueue(0, Number.NaN)).toThrow(ContractError);
-});
+}, "queue-boundaries");
 
 specProperty("QUEUE-001", "the real implementation respects capacity and admits exactly when possible", () => {
   const u8 = fc.integer({ min: 0, max: 255 });
@@ -28,7 +28,7 @@ specProperty("QUEUE-001", "the real implementation respects capacity and admits 
     expect(result.accepted).toBe(len < capacity);
     expect(result.len - len).toBe(result.accepted ? 1 : 0);
   }), { numRuns: 512 });
-});
+}, "generated-occupancy");
 
 specTest("QUEUE-001", "runtime contracts reject input before executing and catch a bad result", () => {
   let calls = 0;

@@ -28,7 +28,7 @@ jobs:
       - name: Rust tests and evidence
         run: |
           cargo test --locked --workspace --manifest-path adapters/rust/Cargo.toml
-          cargo run --locked --quiet --manifest-path adapters/rust/Cargo.toml --bin verify > "$RUNNER_TEMP/rust-evidence.json"
+          uv run --locked python adapters/rust/verify_scenarios.py > "$RUNNER_TEMP/rust-evidence.json"
       - name: Validate Rust source links
         run: |
           mapfile -d '' -t sources < <(git ls-files -z -- 'adapters/rust/src/*.rs')
@@ -42,6 +42,7 @@ jobs:
         run: |
           npm --prefix adapters/typescript ci --no-audit --no-fund
           npm --prefix adapters/typescript run verify
+          uv run --locked pytest -q tests/test_direct.py::test_actual_vitest_source_index_runs_exact_helper
       - name: Validate TypeScript source links
         run: |
           node --test adapters/typescript/trace.test.mjs
@@ -63,6 +64,12 @@ jobs:
             --scope design/verification-scope.toml \
             --evidence "$RUNNER_TEMP/rust-evidence.json" \
             --evidence adapters/typescript/.vitest/spec-evidence.json
+      - name: Exercise Receiving across a process restart
+        run: |
+          cd examples/receiving
+          PYTHONPATH=. uv run --locked pytest -q tests
+          PYTHONPATH=. uv run --locked spec-test verify --require-features
+          uv run --locked spec-test docs export
       - name: Verify a runnable example with an installed package
         run: |
           export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/spec-test-example-env"

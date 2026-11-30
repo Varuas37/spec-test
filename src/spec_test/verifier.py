@@ -6,7 +6,7 @@ from typing import Optional
 from rich.console import Console
 
 from .collector import collect_specs
-from .evidence import Evidence, require_unique
+from .evidence import Evidence, clean_revision, require_unique
 from .runner import discover_spec_test_groups, run_test_receipts
 from .types import SpecRequirement, SpecResult, SpecStatus, VerificationReport, VerificationType
 
@@ -16,17 +16,20 @@ class SpecVerifier:
 
     def __init__(
         self,
-        specs_dir: str | Path = "specs",
+        specs_dir: str | Path | None = None,
         tests_dir: str | Path = "tests",
         project_root: Optional[Path] = None,
     ):
-        self.specs_dir = Path(specs_dir)
-        self.tests_dir = Path(tests_dir)
-        self.project_root = project_root or Path.cwd()
+        self.specs_dir = specs_dir
+        self.project_root = project_root or Path(".")
+        self.tests_dir = self.project_root / tests_dir
+        # Older library callers used a top-level specs/ directory.
+        if specs_dir is None and not (self.project_root / "design").exists() and (self.project_root / "specs").is_dir():
+            self.specs_dir = Path("specs")
         self.console = Console()
 
     def verify(self, verbose: bool = False, evidence: tuple[Evidence, ...] = ()) -> VerificationReport:
-        specs = collect_specs(self.specs_dir)
+        specs = collect_specs(self.specs_dir, project_root=self.project_root)
         if not specs:
             self.console.print("[yellow]No specifications found[/yellow]")
         return self._verify(specs, evidence)
@@ -38,12 +41,26 @@ class SpecVerifier:
             for spec in specs
             if spec.verification_type not in {VerificationType.SKIP, VerificationType.MANUAL}
         }
-        outcomes = run_test_receipts([test.test_path for id in eligible for test in groups.get(id, [])])
+        tests = [test for spec_id in sorted(eligible) for test in groups.get(spec_id, [])]
+        files = {spec.source_file for spec in specs} | {test.test_file for test in tests}
+        needs_revision = tests or (evidence and any(spec.required_scenarios for spec in specs))
+        revision = clean_revision(files) if needs_revision else None
+        observed_links: dict[str, set[tuple]] = {}
+        outcomes = run_test_receipts([test.test_path for test in tests], observed_links=observed_links)
+        if tests and revision is not None and clean_revision(files) != revision:
+            revision = None
         checks = list(evidence)
-        for id in sorted(eligible):
-            for test in groups.get(id, []):
-                status, details = outcomes[test.test_path]
-                checks.append(Evidence(id, test.evidence_kind, "pytest", test.test_path, status, details))
+        imported_keys = {check.key for check in evidence}
+        for test in tests:
+            status, details = outcomes[test.test_path]
+            link = (test.spec_id, test.evidence_kind, test.scenario)
+            if link not in observed_links.get(test.test_path, set()):
+                status = "unknown"
+                details = f"The collected pytest item did not confirm the expected spec link: {test.test_path}"
+            checks.append(Evidence(
+                test.spec_id, test.evidence_kind, "pytest", test.test_path, status, details,
+                scenario=test.scenario, source_revision=revision,
+            ))
         require_unique(checks)
         by_id: dict[str, list[Evidence]] = {}
         for check in checks:
@@ -52,24 +69,43 @@ class SpecVerifier:
         results = []
         for spec in specs:
             all_checks = by_id.get(spec.id, [])
-            required = [c for c in all_checks if c.kind == spec.verification_type.value]
+            status, reason = reconcile_rule(spec, all_checks, imported_keys, revision)
             test = next(iter(groups.get(spec.id, [])), None)
-            if spec.verification_type == VerificationType.SKIP:
-                status, reason = SpecStatus.SKIPPED, "Explicitly deferred"
-            elif spec.verification_type == VerificationType.MANUAL:
-                status, reason = SpecStatus.SKIPPED, "Human verification required"
-            elif any(c.status == "failed" for c in all_checks):
-                status, reason = SpecStatus.FAILING, "Linked verification failed"
-            elif not required:
-                status, reason = SpecStatus.PENDING, f"No {spec.verification_type.value} evidence"
-            elif any(c.status != "passed" for c in required):
-                status, reason = SpecStatus.UNKNOWN, "Required evidence was skipped or inconclusive"
-            else:
-                status, reason = SpecStatus.PASSING, None
             results.append(SpecResult(spec, status, test, reason, all_checks))
         return VerificationReport(results=results, evidence=checks)
 
     def verify_single(self, spec_id: str) -> Optional[SpecResult]:
-        specs = [s for s in collect_specs(self.specs_dir) if s.id == spec_id]
+        specs = [s for s in collect_specs(self.specs_dir, project_root=self.project_root) if s.id == spec_id]
         results = self._verify(specs, ()).results
         return results[0] if results else None
+
+
+def reconcile_rule(spec, all_checks, imported_keys, revision):
+    """Evaluate a single rule against the supplied observations."""
+    required = [c for c in all_checks if c.kind == spec.verification_type.value]
+    missing = []
+    for name in spec.required_scenarios:
+        candidates = [check for check in required if check.scenario == name]
+        if not candidates:
+            missing.append(f"required scenario '{name}' has no {spec.verification_type.value} evidence")
+        elif all(check.key in imported_keys and (not revision or check.source_revision != revision)
+                 for check in candidates):
+            missing.append(f"required scenario '{name}' has no evidence for the current clean revision")
+    gaps = "; ".join(missing)
+    if spec.verification_type == VerificationType.SKIP:
+        status, reason = SpecStatus.SKIPPED, "Explicitly deferred"
+    elif spec.verification_type == VerificationType.MANUAL:
+        status, reason = SpecStatus.SKIPPED, "Human verification required"
+    elif any(c.status == "failed" for c in all_checks):
+        status, reason = SpecStatus.FAILING, "Linked verification failed"
+        if gaps:
+            reason += f"; {gaps}"
+    elif missing:
+        status, reason = SpecStatus.UNKNOWN, f"Incomplete: {gaps}"
+    elif not required:
+        status, reason = SpecStatus.PENDING, f"No {spec.verification_type.value} evidence"
+    elif any(c.status != "passed" for c in required):
+        status, reason = SpecStatus.UNKNOWN, "Required evidence was skipped or inconclusive"
+    else:
+        status, reason = SpecStatus.PASSING, None
+    return status, reason
