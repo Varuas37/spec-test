@@ -1,5 +1,7 @@
 """Adversarial controls for the complete native suite and its recorded obligations."""
 
+import os
+import py_compile
 from pathlib import Path
 
 import pytest
@@ -137,3 +139,28 @@ def test_late_deselection_cannot_hide_a_parameterized_case(project):
     assert result["scope"] == "full"
     assert result["outcomes"]["tests/test_inventory.py::test_view"] == "passed"
     assert "tests/test_inventory.py::test_count[2]" not in result["executed_tests"]
+
+def test_impact_runs_changed_source_despite_matching_bytecode_timestamp(project):
+    root, _ = project
+    writer = root / "writer.py"
+    original = writer.stat()
+    py_compile.compile(str(writer), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    writer.write_text(writer.read_text().replace("return q", "return 0"))
+    os.utime(writer, ns=(original.st_atime_ns, original.st_mtime_ns))
+    run, result = execute(project)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert result["outcomes"]["tests/test_inventory.py::test_count[1]"] == "failed"
+
+
+def test_full_retry_preserves_first_failure_in_receipt(project):
+    root, _ = project
+    module = root / "tests/test_inventory.py"
+    body = module.read_text().replace("assert record(2)>0",
+        "marker = Path(__file__).resolve().parents[2] / 'attempt'; first = not marker.exists(); marker.touch(); assert not first")
+    body = body.replace("assert count([])==0", "pytest.skip('unavailable')")
+    module.write_text("from pathlib import Path\n" + body)
+    base = commit(root, "suite with a failure on first execution")
+    change_writer(root)
+    run, result = execute((root, base))
+    assert run.returncode == 1 and result["scope"] == "full", run.stdout + run.stderr
+    assert result["outcomes"]["tests/test_inventory.py::test_writer"] == "failed"

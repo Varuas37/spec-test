@@ -16,7 +16,7 @@ from . import repo_plan
 from .collector import collect_specs
 from .evidence import Evidence
 from .impact import _git, working_impact
-from .runner import _get_env_with_pythonpath, case_outcome
+from .runner import _pytest_env, case_outcome
 from .types import SpecStatus
 from .verifier import reconcile_rule
 
@@ -97,7 +97,7 @@ def _native_pytest(root, check, targets, known, *, full_options=None):
         selection.write_text(json.dumps({"targets": targets, "known": sorted(known)}))
         command = [*check.argv, "-q", "-p", "spec_test.pytest_receipt",
                    f"--spec-test-impact={selection}", f"--spec-test-receipt={receipt}"]
-        env = _get_env_with_pythonpath()
+        env = _pytest_env(Path(tmp))
         if full_options is not None:
             command.extend(["-o", "addopts=", *full_options])
             env.pop("PYTEST_ADDOPTS", None)
@@ -215,7 +215,9 @@ def run_impact(root: Path, base: str) -> dict:
                 state = case_outcome(stages)
                 if any(phase == "call" for phase, _, _ in stages) and label not in result["executed_tests"]:
                     result["executed_tests"].append(label)
-                result["outcomes"][label] = state
+                previous = result["outcomes"].get(label, "passed")
+                if previous == "passed" or state == "failed":
+                    result["outcomes"][label] = state
                 links = data.get("links", {}).get(node, [])
                 rule_ids = sorted({sid for sid, _, _ in links})
                 result["test_rules"][label] = rule_ids

@@ -79,9 +79,12 @@ def _get_string_value(node: ast.expr) -> Optional[str]:
     return None
 
 
-def _get_env_with_pythonpath() -> dict[str, str]:
+def _pytest_env(scratch: Path) -> dict[str, str]:
     """Get environment with current Python path included."""
     env = os.environ.copy()
+    # Timestamp caches can outlive an equal-size edit within the same second.
+    env["PYTHONPYCACHEPREFIX"] = str(scratch / "pycache")
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     # Ensure the current Python's site-packages are available
     python_path = os.pathsep.join(sys.path)
     if "PYTHONPATH" in env:
@@ -129,7 +132,7 @@ def run_test_receipts(
                 "-p", "no:spec_test", "-p", "spec_test.pytest_receipt",
                 "--spec-test-receipt", str(receipt), *extra, "--", *paths,
             ],
-            capture_output=True, text=True, env=_get_env_with_pythonpath(), cwd=cwd,
+            capture_output=True, text=True, env=_pytest_env(Path(directory)), cwd=cwd,
         )
         # An exact allowlist can deliberately deselect every stale binding.
         receipt_codes = (0, 1, 5) if direct_rules is not None else (0, 1)
