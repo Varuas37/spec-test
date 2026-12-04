@@ -21,6 +21,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends zsh
+      - name: Install Kani for the proof receipt checks
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
       - name: Python without optional engines
         run: uv run --locked pytest -q
       - name: Python with Z3 and Hypothesis

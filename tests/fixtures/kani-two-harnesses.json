@@ -1,0 +1,332 @@
+{
+ "metadata": {
+  "version": "1.0",
+  "timestamp": "2026-12-04T18:29:41.217077397Z",
+  "kani_version": "0.68.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "build_mode": "release"
+ },
+ "tools": {
+  "kani": "0.68.0",
+  "rustc": "rustc 1.100.0-nightly (8925ea358 2026-08-20)",
+  "cbmc": "6.11.0 (cbmc-6.11.0)",
+  "goto_cc": "gcc (goto-cc 6.11.0 (cbmc-6.11.0)) 13.3.0",
+  "goto_instrument": "6.11.0 (cbmc-6.11.0)",
+  "solvers": [
+   {
+    "name": "cadical",
+    "version": null
+   }
+  ]
+ },
+ "harness_metadata": [
+  {
+   "pretty_name": "proofs::proof_queue_002",
+   "crate_name": "kdemo",
+   "source": {
+    "file": "src/lib.rs",
+    "start_line": 13,
+    "end_line": 18
+   },
+   "attributes": {
+    "kind": "Proof",
+    "should_panic": false
+   },
+   "contract": {
+    "contracted_function_name": null,
+    "recursion_tracker": null
+   },
+   "has_loop_contracts": false,
+   "is_automatically_generated": false,
+   "is_bounded": false,
+   "is_ctor_based": false
+  },
+  {
+   "pretty_name": "proofs::proof_queue_001__has_room",
+   "crate_name": "kdemo",
+   "source": {
+    "file": "src/lib.rs",
+    "start_line": 6,
+    "end_line": 11
+   },
+   "attributes": {
+    "kind": "Proof",
+    "should_panic": false
+   },
+   "contract": {
+    "contracted_function_name": null,
+    "recursion_tracker": null
+   },
+   "has_loop_contracts": false,
+   "is_automatically_generated": false,
+   "is_bounded": false,
+   "is_ctor_based": false
+  }
+ ],
+ "error_details": [
+  {
+   "harness_id": "proofs::proof_queue_002",
+   "has_errors": false
+  },
+  {
+   "harness_id": "proofs::proof_queue_001__has_room",
+   "has_errors": false
+  }
+ ],
+ "property_details": [
+  {
+   "harness_id": "proofs::proof_queue_002",
+   "property_details": {
+    "total_properties": 10,
+    "passed": 7,
+    "failed": 0,
+    "unreachable": 3,
+    "undetermined": 0,
+    "solver_error": 0,
+    "satisfied": 0,
+    "unsatisfiable": 0,
+    "covered": 0,
+    "uncovered": 0
+   }
+  },
+  {
+   "harness_id": "proofs::proof_queue_001__has_room",
+   "property_details": {
+    "total_properties": 6,
+    "passed": 4,
+    "failed": 0,
+    "unreachable": 0,
+    "undetermined": 0,
+    "solver_error": 0,
+    "satisfied": 2,
+    "unsatisfiable": 0,
+    "covered": 0,
+    "uncovered": 0
+   }
+  }
+ ],
+ "verification_results": {
+  "summary": {
+   "total_harnesses": 2,
+   "executed": 2,
+   "status": "completed",
+   "successful": 2,
+   "failed": 0,
+   "duration_ms": 52
+  },
+  "results": [
+   {
+    "harness_id": "proofs::proof_queue_002",
+    "status": "Success",
+    "duration_ms": 22,
+    "checks": [
+     {
+      "id": 1,
+      "function": "admit",
+      "status": "Unreachable",
+      "description": "attempt to add with overflow",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "1",
+       "column": "68"
+      },
+      "category": "assertion"
+     },
+     {
+      "id": 2,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "unreachable code",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "633",
+       "column": "5"
+      },
+      "category": "unreachable"
+     },
+     {
+      "id": 3,
+      "function": "proofs::proof_queue_002",
+      "status": "Unreachable",
+      "description": "reached",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "16",
+       "column": "9"
+      },
+      "category": "cover"
+     },
+     {
+      "id": 4,
+      "function": "proofs::proof_queue_002",
+      "status": "Unreachable",
+      "description": "assertion failed: admit(len, 0).is_none()",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "17",
+       "column": "9"
+      },
+      "category": "assertion"
+     },
+     {
+      "id": 5,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: pointer NULL",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     },
+     {
+      "id": 6,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: pointer invalid",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     },
+     {
+      "id": 7,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: deallocated dynamic object",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     },
+     {
+      "id": 8,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: dead object",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     },
+     {
+      "id": 9,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: pointer outside object bounds",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     },
+     {
+      "id": 10,
+      "function": "std::option::Option::<u8>::is_some",
+      "status": "Success",
+      "description": "dereference failure: invalid integer address",
+      "location": {
+       "file": "/home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs",
+       "line": "634",
+       "column": "18"
+      },
+      "category": "pointer_dereference"
+     }
+    ]
+   },
+   {
+    "harness_id": "proofs::proof_queue_001__has_room",
+    "status": "Success",
+    "duration_ms": 30,
+    "checks": [
+     {
+      "id": 1,
+      "function": "admit",
+      "status": "Success",
+      "description": "attempt to add with overflow",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "1",
+       "column": "68"
+      },
+      "category": "assertion"
+     },
+     {
+      "id": 2,
+      "function": "proofs::proof_queue_001__has_room",
+      "status": "Satisfied",
+      "description": "room",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "8",
+       "column": "9"
+      },
+      "category": "cover"
+     },
+     {
+      "id": 3,
+      "function": "proofs::proof_queue_001__has_room",
+      "status": "Satisfied",
+      "description": "full",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "9",
+       "column": "9"
+      },
+      "category": "cover"
+     },
+     {
+      "id": 4,
+      "function": "proofs::proof_queue_001__has_room",
+      "status": "Success",
+      "description": "unreachable code",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "10",
+       "column": "15"
+      },
+      "category": "unreachable"
+     },
+     {
+      "id": 5,
+      "function": "proofs::proof_queue_001__has_room",
+      "status": "Success",
+      "description": "assertion failed: n <= cap",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "10",
+       "column": "44"
+      },
+      "category": "assertion"
+     },
+     {
+      "id": 6,
+      "function": "proofs::proof_queue_001__has_room",
+      "status": "Success",
+      "description": "assertion failed: len >= cap",
+      "location": {
+       "file": "src/lib.rs",
+       "line": "10",
+       "column": "71"
+      },
+      "category": "assertion"
+     }
+    ]
+   }
+  ]
+ },
+ "project": {
+  "crate_name": [
+   "kdemo"
+  ],
+  "workspace_root": "/work/kdemo"
+ }
+}

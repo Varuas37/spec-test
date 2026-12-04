@@ -423,6 +423,43 @@ final path segment `spec_gate_001__two_owners` for a test or `prop_gate_001`
 for a property. A pass that needed a retry is `unknown`, and a report with no
 tagged case is refused. See [the feature](design/features/verification/import-junit-results.md).
 
+## Record Kani proofs and model checks
+
+Prove a pure Rust function with [Kani](https://model-checking.github.io/kani/)
+and record it. Name the harness after the rule, give it at least one
+`kani::cover!`, and run it through spec-test:
+
+```rust
+#[kani::proof]
+fn proof_queue_001__has_room() {
+    let len: u8 = kani::any();
+    let cap: u8 = kani::any();
+    kani::cover!(len < cap, "room");
+    kani::cover!(len >= cap, "full");
+    match admit(len, cap) { Some(n) => assert!(n <= cap), None => assert!(len >= cap) }
+}
+```
+
+```sh
+spec-test receipt kani --root . -o kani.json -- -p my-crate
+```
+
+Kani calls a harness successful even when an assumption leaves no input, so a
+harness passes here only when every cover was reached and its assertions were
+reachable. See [the feature](design/features/verification/record-kani-proofs.md).
+
+A `[model]` rule names the model invariants that state it:
+
+```markdown
+- **GATE-001** [model]: An entry has one owner.
+  Model rules: gateway-entry#OneOwner
+```
+
+`spec-test receipt model probes.json -o model.json` reads a Nessa Docs probe
+report (each model's baseline and its negative controls) and passes a binding
+only when the unmodified model held the invariant and a negative control that
+expected it actually broke it. See [the feature](design/features/verification/record-model-checks.md).
+
 ## Plan and run repository checks
 
 From a Python, Rust or TypeScript project root:
