@@ -757,6 +757,30 @@ def docs_export(root: Path = typer.Option(Path("."), "--root", help="Project con
     typer.echo(json.dumps(result, indent=2))
 
 
+receipt = typer.Typer(help="Turn native runner output into evidence receipts.")
+app.add_typer(receipt, name="receipt")
+
+
+@receipt.command("junit")
+def receipt_junit(
+    reports: list[Path] = typer.Argument(..., help="JUnit XML reports from one runner"),
+    runner: str = typer.Option(..., "--runner", help="Runner name recorded on each check, such as nextest"),
+    output: Path = typer.Option(..., "--output", "-o", help="Receipt to write"),
+    revision: Optional[str] = typer.Option(None, "--revision", help="Full Git commit the run tested"),
+) -> None:
+    """Record tagged JUnit test cases; a tag is [ID|kind|scenario] or a spec_/prop_ Rust name."""
+    from .junit import read_junit
+
+    try:
+        checks = read_junit(reports, runner, revision)
+        write_evidence(output, checks)
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    failed = sum(check.status == "failed" for check in checks)
+    typer.echo(f"{len(checks)} checks, {failed} failed -> {output}")
+
+
 @app.command()
 def impact(
     base: str = typer.Argument(..., help="Base Git revision"),

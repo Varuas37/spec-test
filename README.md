@@ -406,6 +406,23 @@ also supplies a separately runnable Kani harness; the ordinary Rust receipt
 marks it skipped. TypeScript checks the real implementation without claiming
 a TypeScript solver proof.
 
+## Import JUnit results
+
+Any runner that writes JUnit XML can supply evidence without a language adapter:
+
+```sh
+cargo nextest run --profile ci            # writes target/nextest/ci/junit.xml
+spec-test receipt junit target/nextest/ci/junit.xml --runner nextest \
+  --revision "$(git rev-parse HEAD)" -o nextest.json
+spec-test verify --evidence nextest.json
+```
+
+A case names its rule with a `[GATE-001|test|two-owners]` tag anywhere in its
+name (Vitest, Playwright), or, where a name cannot hold brackets (Rust), with a
+final path segment `spec_gate_001__two_owners` for a test or `prop_gate_001`
+for a property. A pass that needed a retry is `unknown`, and a report with no
+tagged case is refused. See [the feature](design/features/verification/import-junit-results.md).
+
 ## Plan and run repository checks
 
 From a Python, Rust or TypeScript project root:
