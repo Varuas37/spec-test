@@ -29,7 +29,7 @@ def _judge(binding: str, baselines: dict[str, dict], controls: list[dict]) -> tu
         return "unknown", f"{rule} was not among the rules {document} checked"
     caught = [
         row.get("name") for row in controls
-        if row.get("document") == document and row.get("ok") is True
+        if row.get("document") == document and row.get("ok") is True and row.get("state") == "broke"
         and isinstance(row.get("expected"), list) and rule in row["expected"]
         and isinstance(row.get("broke"), list) and rule in row["broke"]
     ]

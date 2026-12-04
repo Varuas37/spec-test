@@ -87,3 +87,22 @@ def test_real_kani(tmp_path):
     assert result.exit_code == 0, result.output
     status = {row["name"]: row["status"] for row in json.loads(out.read_text())["checks"]}
     assert status == {"proofs::proof_queue_001__has_room": "passed", "proofs::proof_queue_002": "failed"}
+
+
+@spec("KANI-003", "A report without a time zone is refused rather than crashing")
+def test_naive_timestamp():
+    from datetime import UTC, datetime
+    report = copy.deepcopy(FIXTURE)
+    report["metadata"]["timestamp"] = "2026-01-01T00:00:00"
+    with pytest.raises(ValueError, match="time zone"):
+        judge_report(report, started=datetime.now(UTC), ended=datetime.now(UTC))
+
+
+@spec("KANI-002", "Covers outside the harness do not count")
+def test_library_cover_does_not_count():
+    report = copy.deepcopy(FIXTURE)
+    for row in report["verification_results"]["results"]:
+        for check in row["checks"]:
+            if check["category"] == "cover":
+                check["function"] = "library::helper"
+    assert {c.status for c in judge_report(report)} == {"unknown"}

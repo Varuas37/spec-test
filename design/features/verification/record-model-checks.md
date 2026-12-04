@@ -10,9 +10,9 @@ guard removed cannot count as verified.
 
 ## Requirements
 
-- **MODEL-001**: A `[model]` requirement may declare `Model rules: document#Invariant, ...` on a line after it (with or without `Required scenarios`). The bindings must be distinct, well formed and on a `[model]` requirement; a stray declaration is refused.
+- **MODEL-001**: A `[model]` requirement may declare `Model rules: document#Invariant, ...` on a line after it. The bindings must be distinct, well formed and on a `[model]` requirement; a stray declaration, or one beside `Required scenarios` (a model checks rules, not scenarios), is refused.
   Required scenarios: declare-bindings, refuse-stray
-- **MODEL-002**: `spec-test receipt model REPORT` records one `model-proof` check per binding. It passes only when the unmodified model passed, the invariant was among the rules it held, and a negative control that expected that invariant actually broke it. A broken baseline is `failed`; anything else is `unknown`.
+- **MODEL-002**: `spec-test receipt model REPORT` records one `model-proof` check per binding. It passes only when the unmodified model passed, the invariant was among the rules it held, and a negative control that expected that invariant actually broke it. A broken baseline is `failed`; anything else is `unknown`. `verify` requires a passing check named after every binding, so a receipt that lacks one leaves the rule incomplete.
   Required scenarios: held-and-caught, no-control, broken-baseline
 
 ## Plan
@@ -29,7 +29,9 @@ config, or one whose guard the spec never exercises. Requiring the invariant in
 the second. A control that broke a different rule is not evidence for this one.
 A model proof is not an implementation proof: pair the `[model]` rule with an
 ordinary rule for the code. The report format is the Nessa Docs probe report
-(`baselines[].document/state/held`, `results[].document/ok/expected/broke`).
+(`baselines[].document/state/held`, `results[].document/ok/state/expected/broke`).
+The revision is what the caller passes: produce the report and the receipt in
+the same CI job.
 
 ## Verification
 

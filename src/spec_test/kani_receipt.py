@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,7 +35,7 @@ def _judge(name: str, result: dict | None, properties: dict | None) -> tuple[str
     if result.get("status") != "Success":
         failing = [c.get("description") for c in checks if c.get("status") == "Failure"]
         return "failed", f"Kani found a counterexample: {failing[0] if failing else result.get('status')}"
-    covers = [c for c in checks if c.get("category") == "cover"]
+    covers = [c for c in checks if c.get("category") == "cover" and c.get("function") == name]
     if not covers:
         return "unknown", "The harness has no kani::cover!, so a vacuous proof cannot be ruled out"
     missed = [c.get("description") for c in covers if c.get("status") != "Satisfied"]
@@ -63,6 +64,8 @@ def judge_report(report: Any, revision: str | None = None, *, started: datetime 
         stamp = datetime.fromisoformat(report["metadata"]["timestamp"])
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Malformed or incomplete Kani JSON report") from exc
+    if stamp.utcoffset() is None:
+        raise ValueError("The Kani report timestamp has no time zone")
     if started is not None and ended is not None and not (started <= stamp <= ended):
         raise ValueError("The Kani report is not from this run")
     checks = []
@@ -108,4 +111,11 @@ def run_kani(root: Path, cargo_args: list[str], revision: str | None, timeout: i
         if not 0 < report_file.stat().st_size <= MAX_REPORT_BYTES:
             raise ValueError("The Kani report is empty or too large")
         report = json.loads(report_file.read_text(encoding="utf-8"))
-        return judge_report(report, revision, started=started, ended=ended)
+        checks = judge_report(report, revision, started=started, ended=ended)
+        if completed.returncode and not any(check.status == "failed" for check in checks):
+            note = f"cargo kani exited {completed.returncode} with no failing harness"
+            checks = [
+                replace(check, status="unknown", details=note) if check.status == "passed" else check
+                for check in checks
+            ]
+        return checks

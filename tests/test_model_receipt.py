@@ -10,7 +10,6 @@ from spec_test.model_receipt import model_receipt
 
 FEATURE = """# Gate
 - **GATE-001** [model]: One owner per entry.
-  Required scenarios: two-owners
   Model rules: gateway-entry#OneOwner, gateway-entry#NoStaleWrite
 - **GATE-002** [model]: No orphan.
   Model rules: gateway-entry#NoOrphan
@@ -21,9 +20,9 @@ REPORT = {
     "baselines": [{"document": "gateway-entry", "state": "passed",
                    "held": ["OneOwner", "NoStaleWrite", "NoOrphan"]}],
     "results": [
-        {"document": "gateway-entry", "name": "drop the fence", "ok": True,
+        {"document": "gateway-entry", "name": "drop the fence", "ok": True, "state": "broke",
          "expected": ["OneOwner"], "broke": ["OneOwner"]},
-        {"document": "gateway-entry", "name": "drop the version", "ok": True,
+        {"document": "gateway-entry", "name": "drop the version", "ok": True, "state": "broke",
          "expected": ["NoOrphan"], "broke": ["NoOrphan", "NoStaleWrite"]},
     ],
 }
@@ -42,7 +41,6 @@ def test_declare_bindings(tmp_path):
     project(tmp_path)
     rules = {s.id: s for s in collect_specs(tmp_path / "specs")}
     assert rules["GATE-001"].model_rules == ("gateway-entry#OneOwner", "gateway-entry#NoStaleWrite")
-    assert rules["GATE-001"].required_scenarios == ("two-owners",)
     assert rules["GATE-002"].model_rules == ("gateway-entry#NoOrphan",)
 
 
@@ -51,6 +49,7 @@ def test_declare_bindings(tmp_path):
     "- **A-001** [model]: Bad.\n  Model rules: doc#Inv, doc#Inv\n",
     "- **A-001** [model]: Bad.\n  Model rules: Doc Inv\n",
     "Model rules: doc#Inv\n",
+    "- **A-001** [model]: Both.\n  Required scenarios: one\n  Model rules: doc#Inv\n",
 ])
 @spec("MODEL-001", "Stray, duplicate or malformed bindings are refused", scenario="refuse-stray")
 def test_refuse_stray(tmp_path, feature):
@@ -92,3 +91,18 @@ def test_broken_baseline(tmp_path, monkeypatch):
     assert {c["status"] for c in json.loads((tmp_path / "m.json").read_text())["checks"]} == {"failed"}
     result = runner.invoke(app, ["verify", "--specs", "specs", "--evidence", "m.json"])
     assert result.exit_code == 1, result.output
+
+
+@spec("MODEL-002", "Verify needs evidence for every binding, not only the ones present")
+def test_verify_requires_every_binding(tmp_path, monkeypatch):
+    project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "tests").mkdir()
+    partial = {"schema_version": 1, "checks": [
+        {"spec_id": "GATE-001", "kind": "model-proof", "runner": "tlc",
+         "name": "gateway-entry#OneOwner", "status": "passed"},
+    ]}
+    (tmp_path / "partial.json").write_text(json.dumps(partial))
+    result = CliRunner().invoke(app, ["verify", "--specs", "specs", "--evidence", "partial.json"])
+    assert result.exit_code == 2, result.output
+    assert "NoStaleWrite" in result.output

@@ -136,6 +136,11 @@ def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bo
             bound_lines.add(bound)
             next_line += 1
 
+        if scenarios and model_rules:
+            raise ValueError(
+                f"{file_path}:{line_num}: a [model] requirement names model rules, not scenarios; "
+                "put scenarios on the rule for the code"
+            )
         yield SpecRequirement(
             id=spec_id,
             description=description,

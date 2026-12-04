@@ -772,8 +772,11 @@ def receipt_junit(
     from .junit import read_junit
 
     try:
-        checks = read_junit(reports, runner, revision)
+        notes: list[str] = []
+        checks = read_junit(reports, runner, revision, notes)
         write_evidence(output, checks)
+        for note in notes:
+            typer.echo(note, err=True)
     except (OSError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc

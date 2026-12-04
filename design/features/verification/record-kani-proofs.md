@@ -11,9 +11,9 @@ cases it was written for must not count.
 
 - **KANI-001**: A harness whose name is `proof_<prefix>_<number>`, optionally followed by `__<scenario_words>`, proves rule `PREFIX-number` for that scenario. Other harnesses are ignored; a run with no such harness is refused.
   Required scenarios: harness-name
-- **KANI-002**: A harness passes only when Kani completed, the harness succeeded, it has at least one `kani::cover!` and every cover was satisfied, its own assertions were reachable and it asserts something. A counterexample is `failed`; an unreached cover or an unfinished run is `unknown`.
+- **KANI-002**: A harness passes only when Kani completed, the harness succeeded, it has at least one `kani::cover!` of its own and every one was satisfied, its own assertions were reachable and it asserts something. A counterexample is `failed`; an unreached cover or an unfinished run is `unknown`.
   Required scenarios: vacuous-harness, counterexample
-- **KANI-003**: `spec-test receipt kani` runs `cargo kani` itself with a fresh report path, passes extra arguments through, and refuses a report whose timestamp is outside that run.
+- **KANI-003**: `spec-test receipt kani` runs `cargo kani` itself with a fresh report path, passes extra arguments through, and refuses a report whose timestamp is outside that run. A non-zero exit that no failing harness explains turns its passes into `unknown`.
   Required scenarios: real-kani
 
 ## Plan

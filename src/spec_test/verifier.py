@@ -91,6 +91,9 @@ def reconcile_rule(spec, all_checks, imported_keys, revision):
         elif all(check.key in imported_keys and (not revision or check.source_revision != revision)
                  for check in candidates):
             missing.append(f"required scenario '{name}' has no evidence for the current clean revision")
+    for binding in spec.model_rules:
+        if not any(check.name == binding for check in required):
+            missing.append(f"model rule '{binding}' has no {spec.verification_type.value} evidence")
     gaps = "; ".join(missing)
     if spec.verification_type == VerificationType.SKIP:
         status, reason = SpecStatus.SKIPPED, "Explicitly deferred"

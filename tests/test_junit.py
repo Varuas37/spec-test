@@ -63,8 +63,6 @@ def test_refusals(tmp_path):
         read_junit([write(tmp_path, '<testsuites><testcase name="plain"/></testsuites>')], "nextest")
     with pytest.raises(ValueError, match="not a JUnit"):
         read_junit([write(tmp_path, "<nope")], "nextest")
-    with pytest.raises(ValueError, match="Duplicate"):
-        read_junit([write(tmp_path), write(tmp_path)], "nextest")
     with pytest.raises(ValueError, match="full Git"):
         read_junit([write(tmp_path)], "nextest", "abc")
 
@@ -89,3 +87,25 @@ def test_command_into_verify(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "r.json").read_text())["checks"][0]["scenario"] == "two-owners"
     result = runner.invoke(app, ["verify", "--specs", "specs", "--evidence", "r.json"])
     assert result.exit_code == 1, result.output
+
+
+@spec("JUNIT-002", "Repeated names merge with the worst outcome; suite errors and disabled cases never pass")
+def test_merge_and_suite_errors(tmp_path):
+    first = tmp_path / "chromium.xml"
+    second = tmp_path / "webkit.xml"
+    first.write_text('<testsuite><testcase classname="c" name="[A-001|test] x"/></testsuite>')
+    second.write_text('<testsuite><testcase classname="c" name="[A-001|test] x"><failure/></testcase></testsuite>')
+    assert [c.status for c in read_junit([first, second], "playwright")] == ["failed"]
+    assert [c.status for c in read_junit([second, first], "playwright")] == ["failed"]
+    broken = write(tmp_path, '<testsuite><error message="setup"/><testcase name="[A-001|test] x"/></testsuite>')
+    assert [c.status for c in read_junit([broken], "vitest")] == ["unknown"]
+    disabled = write(tmp_path, '<testsuite><testcase name="[A-001|test] x" status="disabled"/></testsuite>')
+    assert [c.status for c in read_junit([disabled], "vitest")] == ["skipped"]
+
+
+@spec("JUNIT-001", "A name that looks like a rule check but does not parse is reported")
+def test_near_miss_warning(tmp_path):
+    notes = []
+    report = write(tmp_path, '<testsuite><testcase name="spec_a_001"/><testcase name="m::spec_a_001__x[case 2]"/></testsuite>')
+    read_junit([report], "nextest", warnings=notes)
+    assert notes == ["Not read as a rule check (check the name form): m::spec_a_001__x[case 2]"]
