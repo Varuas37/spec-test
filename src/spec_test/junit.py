@@ -35,7 +35,7 @@ NEAR_MISS = re.compile(r"(?:^|[^a-z])(?:spec|prop)_[a-z]|\[[A-Z][A-Z0-9]*-\d")
 
 def _status(case: ElementTree.Element, suite_broken: bool) -> tuple[str, str | None]:
     children = {child.tag for child in case}
-    if children & {"failure", "error"}:
+    if children & {"failure", "error"} or (case.get("status") or "").lower() in {"failed", "failure", "error"}:
         return "failed", None
     if "skipped" in children or (case.get("status") or "").lower() in {"skipped", "disabled", "notrun"}:
         return "skipped", None
@@ -46,13 +46,14 @@ def _status(case: ElementTree.Element, suite_broken: bool) -> tuple[str, str | N
     return "passed", None
 
 
-def _cases(root: ElementTree.Element):
-    for suite in root.iter():
-        if suite.tag not in {"testsuite", "testsuites"}:
-            continue
-        broken = suite.tag == "testsuite" and any(child.tag in {"error", "failure"} for child in suite)
-        for case in suite.findall("testcase"):
-            yield case, broken
+def _cases(element: ElementTree.Element, broken: bool = False):
+    if element.tag == "testsuite":
+        broken = broken or any(child.tag in {"error", "failure"} for child in element)
+    for child in element:
+        if child.tag == "testcase":
+            yield child, broken
+        elif child.tag in {"testsuite", "testsuites"}:
+            yield from _cases(child, broken)
 
 
 def read_junit(paths: list[Path], runner: str, revision: str | None = None,

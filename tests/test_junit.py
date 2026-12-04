@@ -109,3 +109,13 @@ def test_near_miss_warning(tmp_path):
     report = write(tmp_path, '<testsuite><testcase name="spec_a_001"/><testcase name="m::spec_a_001__x[case 2]"/></testsuite>')
     read_junit([report], "nextest", warnings=notes)
     assert notes == ["Not read as a rule check (check the name form): m::spec_a_001__x[case 2]"]
+
+
+@spec("JUNIT-002", "An error on an outer suite reaches cases in nested suites; a failed status attribute fails")
+def test_nested_suite_error(tmp_path):
+    nested = write(tmp_path, '<testsuites><testsuite name="o"><error message="boom"/>'
+                   '<testsuite name="i"><testcase classname="c" name="[A-001|test] x"/></testsuite>'
+                   '</testsuite></testsuites>')
+    assert [c.status for c in read_junit([nested], "vitest")] == ["unknown"]
+    attr = write(tmp_path, '<testsuite><testcase name="[A-001|test] x" status="failed"/></testsuite>')
+    assert [c.status for c in read_junit([attr], "vitest")] == ["failed"]

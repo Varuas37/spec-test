@@ -49,6 +49,7 @@ def test_declare_bindings(tmp_path):
     "- **A-001** [model]: Bad.\n  Model rules: doc#Inv, doc#Inv\n",
     "- **A-001** [model]: Bad.\n  Model rules: Doc Inv\n",
     "Model rules: doc#Inv\n",
+    "- **A-001** [model] [provable]: Outranked.\n  Model rules: doc#Inv\n",
     "- **A-001** [model]: Both.\n  Required scenarios: one\n  Model rules: doc#Inv\n",
 ])
 @spec("MODEL-001", "Stray, duplicate or malformed bindings are refused", scenario="refuse-stray")

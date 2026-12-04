@@ -129,7 +129,7 @@ def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bo
                     or len(set(model_rules)) != len(model_rules)
                 ):
                     raise ValueError(f"{file_path}:{bound}: expected distinct model rules as document#Invariant")
-                if "model" not in tags_lower:
+                if verification_type != VerificationType.MODEL:
                     raise ValueError(f"{file_path}:{bound}: model rules belong to a [model] requirement")
             else:
                 break
