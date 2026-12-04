@@ -10,7 +10,7 @@ from spec_test.junit import parse_tag, read_junit
 REPORT = """<?xml version="1.0"?>
 <testsuites>
   <testsuite name="nessa">
-    <testcase classname="gateway" name="entry::tests::spec_gate_001__two_owners"/>
+    <testcase classname="gateway" name="entry::tests::spec_gate_001_two_owners"/>
     <testcase classname="gateway" name="entry::tests::prop_gate_002"/>
     <testcase classname="gateway" name="entry::tests::spec_gate_003"><failure message="boom"/></testcase>
     <testcase classname="gateway" name="entry::tests::spec_gate_004"><skipped/></testcase>
@@ -39,12 +39,12 @@ def test_bracket_tag():
 
 @spec("JUNIT-001", "Rust snake-case names decode to the declared rule and scenario", scenario="rust-name")
 def test_rust_name(tmp_path):
-    assert parse_tag("entry::tests::spec_gate_001__two_owners") == ("GATE-001", "test", "two-owners")
+    assert parse_tag("entry::tests::spec_gate_001_two_owners") == ("GATE-001", "test", "two-owners")
     assert parse_tag("prop_p2_007") == ("P2-007", "property", None)
     assert parse_tag("entry::tests::spec_gate") is None
     assert parse_tag("entry::spec_gate_001::helper") is None
     names = {c.name: c for c in read_junit([write(tmp_path)], "nextest")}
-    assert names["gateway::entry::tests::spec_gate_001__two_owners"].scenario == "two-owners"
+    assert names["gateway::entry::tests::spec_gate_001_two_owners"].scenario == "two-owners"
     assert "ui::untagged helper" not in names
 
 
@@ -78,7 +78,7 @@ def test_command_into_verify(tmp_path, monkeypatch):
     )
     (tmp_path / "tests").mkdir()
     report = write(tmp_path, """<testsuite>
-<testcase classname="g" name="spec_gate_001__two_owners"/>
+<testcase classname="g" name="spec_gate_001_two_owners"/>
 <testcase classname="g" name="spec_gate_003"><failure/></testcase>
 </testsuite>""")
     runner = CliRunner()
@@ -106,9 +106,9 @@ def test_merge_and_suite_errors(tmp_path):
 @spec("JUNIT-001", "A name that looks like a rule check but does not parse is reported")
 def test_near_miss_warning(tmp_path):
     notes = []
-    report = write(tmp_path, '<testsuite><testcase name="spec_a_001"/><testcase name="m::spec_a_001__x[case 2]"/></testsuite>')
+    report = write(tmp_path, '<testsuite><testcase name="spec_a_001"/><testcase name="m::spec_a_001_x[case 2]"/></testsuite>')
     read_junit([report], "nextest", warnings=notes)
-    assert notes == ["Not read as a rule check (check the name form): m::spec_a_001__x[case 2]"]
+    assert notes == ["Not read as a rule check (check the name form): m::spec_a_001_x[case 2]"]
 
 
 @spec("JUNIT-002", "An error on an outer suite reaches cases in nested suites; a failed status attribute fails")

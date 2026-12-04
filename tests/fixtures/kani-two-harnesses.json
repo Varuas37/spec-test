@@ -42,7 +42,7 @@
    "is_ctor_based": false
   },
   {
-   "pretty_name": "proofs::proof_queue_001__has_room",
+   "pretty_name": "proofs::proof_queue_001_has_room",
    "crate_name": "kdemo",
    "source": {
     "file": "src/lib.rs",
@@ -69,7 +69,7 @@
    "has_errors": false
   },
   {
-   "harness_id": "proofs::proof_queue_001__has_room",
+   "harness_id": "proofs::proof_queue_001_has_room",
    "has_errors": false
   }
  ],
@@ -90,7 +90,7 @@
    }
   },
   {
-   "harness_id": "proofs::proof_queue_001__has_room",
+   "harness_id": "proofs::proof_queue_001_has_room",
    "property_details": {
     "total_properties": 6,
     "passed": 4,
@@ -243,7 +243,7 @@
     ]
    },
    {
-    "harness_id": "proofs::proof_queue_001__has_room",
+    "harness_id": "proofs::proof_queue_001_has_room",
     "status": "Success",
     "duration_ms": 30,
     "checks": [
@@ -261,7 +261,7 @@
      },
      {
       "id": 2,
-      "function": "proofs::proof_queue_001__has_room",
+      "function": "proofs::proof_queue_001_has_room",
       "status": "Satisfied",
       "description": "room",
       "location": {
@@ -273,7 +273,7 @@
      },
      {
       "id": 3,
-      "function": "proofs::proof_queue_001__has_room",
+      "function": "proofs::proof_queue_001_has_room",
       "status": "Satisfied",
       "description": "full",
       "location": {
@@ -285,7 +285,7 @@
      },
      {
       "id": 4,
-      "function": "proofs::proof_queue_001__has_room",
+      "function": "proofs::proof_queue_001_has_room",
       "status": "Success",
       "description": "unreachable code",
       "location": {
@@ -297,7 +297,7 @@
      },
      {
       "id": 5,
-      "function": "proofs::proof_queue_001__has_room",
+      "function": "proofs::proof_queue_001_has_room",
       "status": "Success",
       "description": "assertion failed: n <= cap",
       "location": {
@@ -309,7 +309,7 @@
      },
      {
       "id": 6,
-      "function": "proofs::proof_queue_001__has_room",
+      "function": "proofs::proof_queue_001_has_room",
       "status": "Success",
       "description": "assertion failed: len >= cap",
       "location": {

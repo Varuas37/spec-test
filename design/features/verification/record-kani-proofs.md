@@ -9,7 +9,7 @@ cases it was written for must not count.
 
 ## Requirements
 
-- **KANI-001**: A harness whose name is `proof_<prefix>_<number>`, optionally followed by `__<scenario_words>`, proves rule `PREFIX-number` for that scenario. Other harnesses are ignored; a run with no such harness is refused.
+- **KANI-001**: A harness whose name is `proof_<prefix>_<number>`, optionally followed by `_<scenario_words>`, proves rule `PREFIX-number` for that scenario. Other harnesses are ignored; a run with no such harness is refused.
   Required scenarios: harness-name
 - **KANI-002**: A harness passes only when Kani completed, the harness succeeded, it has at least one `kani::cover!` of its own and every one was satisfied, its own assertions were reachable and it asserts something. A counterexample is `failed`; an unreached cover or an unfinished run is `unknown`.
   Required scenarios: vacuous-harness, counterexample

@@ -419,7 +419,7 @@ spec-test verify --evidence nextest.json
 
 A case names its rule with a `[GATE-001|test|two-owners]` tag anywhere in its
 name (Vitest, Playwright), or, where a name cannot hold brackets (Rust), with a
-final path segment `spec_gate_001__two_owners` for a test or `prop_gate_001`
+final path segment `spec_gate_001_two_owners` for a test or `prop_gate_001`
 for a property. A pass that needed a retry is `unknown`, and a report with no
 tagged case is refused. See [the feature](design/features/verification/import-junit-results.md).
 
@@ -431,7 +431,7 @@ and record it. Name the harness after the rule, give it at least one
 
 ```rust
 #[kani::proof]
-fn proof_queue_001__has_room() {
+fn proof_queue_001_has_room() {
     let len: u8 = kani::any();
     let cap: u8 = kani::any();
     kani::cover!(len < cap, "room");

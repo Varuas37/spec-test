@@ -19,7 +19,7 @@ pub fn admit(len: u8, cap: u8) -> Option<u8> { if len < cap { Some(len + 1) } el
 mod proofs {
     use super::*;
     #[kani::proof]
-    fn proof_queue_001__has_room() {
+    fn proof_queue_001_has_room() {
         let len: u8 = kani::any(); let cap: u8 = kani::any();
         kani::cover!(len < cap, "room");
         kani::cover!(len >= cap, "full");
@@ -37,7 +37,7 @@ mod proofs {
 
 @spec("KANI-001", "Harness names decode to the rule and scenario", scenario="harness-name")
 def test_harness_name():
-    assert harness_rule("proofs::proof_queue_001__has_room") == ("QUEUE-001", "has-room")
+    assert harness_rule("proofs::proof_queue_001_has_room") == ("QUEUE-001", "has-room")
     assert harness_rule("proof_p2_007") == ("P2-007", None)
     assert harness_rule("proofs::check_queue_001") is None
     with pytest.raises(ValueError, match="nothing to record"):
@@ -50,7 +50,7 @@ def test_harness_name():
 @spec("KANI-002", "A harness Kani calls successful but whose cover is unreachable is unknown", scenario="vacuous-harness")
 def test_vacuous_harness():
     status = {c.name: (c.status, c.details) for c in judge_report(FIXTURE)}
-    assert status["proofs::proof_queue_001__has_room"][0] == "passed"
+    assert status["proofs::proof_queue_001_has_room"][0] == "passed"
     assert status["proofs::proof_queue_002"][0] == "unknown"
     assert "vacuous" in status["proofs::proof_queue_002"][1]
     unfinished = copy.deepcopy(FIXTURE)
@@ -66,7 +66,7 @@ def test_counterexample():
             row["status"] = "Failure"
             row["checks"][-1]["status"] = "Failure"
     status = {c.name: c.status for c in judge_report(report)}
-    assert status["proofs::proof_queue_001__has_room"] == "failed"
+    assert status["proofs::proof_queue_001_has_room"] == "failed"
 
 
 @pytest.mark.skipif(
@@ -86,7 +86,7 @@ def test_real_kani(tmp_path):
     result = CliRunner().invoke(app, ["receipt", "kani", "--root", str(tmp_path), "-o", str(out)])
     assert result.exit_code == 0, result.output
     status = {row["name"]: row["status"] for row in json.loads(out.read_text())["checks"]}
-    assert status == {"proofs::proof_queue_001__has_room": "passed", "proofs::proof_queue_002": "failed"}
+    assert status == {"proofs::proof_queue_001_has_room": "passed", "proofs::proof_queue_002": "failed"}
 
 
 @spec("KANI-003", "A report without a time zone is refused rather than crashing")

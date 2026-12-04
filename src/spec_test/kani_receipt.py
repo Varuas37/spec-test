@@ -13,7 +13,7 @@ from typing import Any
 from .evidence import Evidence, require_unique
 from .junit import _REVISION
 
-HARNESS = re.compile(r"proof_([a-z][a-z0-9]*)_(\d+)(?:__([a-z][a-z0-9]*(?:_[a-z0-9]+)*))?")
+HARNESS = re.compile(r"proof_([a-z][a-z0-9]*)_(\d+)(?:_([a-z][a-z0-9]*(?:_[a-z0-9]+)*))?")
 MAX_REPORT_BYTES = 64 * 1024 * 1024
 _CLEAN = {"failed": 0, "undetermined": 0, "solver_error": 0, "unsatisfiable": 0, "uncovered": 0}
 

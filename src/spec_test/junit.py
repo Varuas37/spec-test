@@ -9,7 +9,7 @@ from .evidence import Evidence, require_unique
 _ID = r"[A-Z][A-Z0-9]*-\d+"
 _SCENARIO = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 TAG = re.compile(rf"\[({_ID})\|(test|property)(?:\|({_SCENARIO}))?\]")
-RUST = re.compile(r"(spec|prop)_([a-z][a-z0-9]*)_(\d+)(?:__([a-z][a-z0-9]*(?:_[a-z0-9]+)*))?")
+RUST = re.compile(r"(spec|prop)_([a-z][a-z0-9]*)_(\d+)(?:_([a-z][a-z0-9]*(?:_[a-z0-9]+)*))?")
 _KIND = {"spec": "test", "prop": "property"}
 _REVISION = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
