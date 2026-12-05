@@ -33,8 +33,11 @@ def _judge(name: str, result: dict | None, properties: dict | None) -> tuple[str
     if not isinstance(checks, list):
         return "unknown", "Kani reported no checks for this harness"
     if result.get("status") != "Success":
-        failing = [c.get("description") for c in checks if c.get("status") == "Failure"]
-        return "failed", f"Kani found a counterexample: {failing[0] if failing else result.get('status')}"
+        failing = [c.get("description") for c in checks
+                   if c.get("category") != "cover" and c.get("status") == "Failure"]
+        if failing:
+            return "failed", f"Kani found a counterexample: {failing[0]}"
+        return "unknown", f"Kani did not prove the harness: {result.get('status')}"
     covers = [c for c in checks if c.get("category") == "cover" and c.get("function") == name]
     if not covers:
         return "unknown", "The harness has no kani::cover!, so a vacuous proof cannot be ruled out"

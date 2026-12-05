@@ -69,6 +69,17 @@ def test_counterexample():
     assert status["proofs::proof_queue_001_has_room"] == "failed"
 
 
+@spec("KANI-002", "An inconclusive harness without a counterexample is unknown", scenario="inconclusive")
+def test_inconclusive_harness_is_unknown():
+    report = copy.deepcopy(FIXTURE)
+    for row in report["verification_results"]["results"]:
+        if row["harness_id"].endswith("has_room"):
+            row["status"] = "Failure"
+            row["checks"][-1]["status"] = "Undetermined"
+    status = {c.name: c.status for c in judge_report(report)}
+    assert status["proofs::proof_queue_001_has_room"] == "unknown"
+
+
 @pytest.mark.skipif(
     shutil.which("cargo") is None
     or subprocess.run(["cargo", "kani", "--version"], capture_output=True).returncode != 0,
