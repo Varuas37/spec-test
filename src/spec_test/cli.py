@@ -757,6 +757,75 @@ def docs_export(root: Path = typer.Option(Path("."), "--root", help="Project con
     typer.echo(json.dumps(result, indent=2))
 
 
+receipt = typer.Typer(help="Turn native runner output into evidence receipts.")
+app.add_typer(receipt, name="receipt")
+
+
+@receipt.command("junit")
+def receipt_junit(
+    reports: list[Path] = typer.Argument(..., help="JUnit XML reports from one runner"),
+    runner: str = typer.Option(..., "--runner", help="Runner name recorded on each check, such as nextest"),
+    output: Path = typer.Option(..., "--output", "-o", help="Receipt to write"),
+    revision: Optional[str] = typer.Option(None, "--revision", help="Full Git commit the run tested"),
+) -> None:
+    """Record tagged JUnit test cases; a tag is [ID|kind|scenario] or a spec_/prop_ Rust name."""
+    from .junit import read_junit
+
+    try:
+        notes: list[str] = []
+        checks = read_junit(reports, runner, revision, notes)
+        write_evidence(output, checks)
+        for note in notes:
+            typer.echo(note, err=True)
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    failed = sum(check.status == "failed" for check in checks)
+    typer.echo(f"{len(checks)} checks, {failed} failed -> {output}")
+
+
+@receipt.command("model")
+def receipt_model(
+    report: Path = typer.Argument(..., help="Model checker report with baselines and negative-control results"),
+    output: Path = typer.Option(..., "--output", "-o", help="Receipt to write"),
+    specs_dir: Optional[Path] = typer.Option(None, "--specs", help="Read only this directory"),
+    revision: Optional[str] = typer.Option(None, "--revision", help="Full Git commit the models were checked at"),
+    runner: str = typer.Option("tlc", "--runner", help="Model checker name recorded on each check"),
+) -> None:
+    """Record each Model rules binding: passed only if its model held it and a negative control broke it."""
+    from .model_receipt import model_receipt
+
+    try:
+        checks = model_receipt(report, revision, specs_dir=specs_dir, runner=runner)
+        write_evidence(output, checks)
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    passed = sum(check.status == "passed" for check in checks)
+    typer.echo(f"{passed}/{len(checks)} model rules held with a breaking control -> {output}")
+
+
+@receipt.command("kani", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+def receipt_kani(
+    ctx: typer.Context,
+    output: Path = typer.Option(..., "--output", "-o", help="Receipt to write"),
+    root: Path = typer.Option(Path("."), "--root", help="Cargo package or workspace to run Kani in"),
+    revision: Optional[str] = typer.Option(None, "--revision", help="Full Git commit the proofs ran at"),
+    timeout: int = typer.Option(1800, "--timeout", help="Seconds before cargo kani is stopped"),
+) -> None:
+    """Run cargo kani (extra arguments pass through) and record proof_<prefix>_<number> harnesses."""
+    from .kani_receipt import run_kani
+
+    try:
+        checks = run_kani(root, list(ctx.args), revision, timeout)
+        write_evidence(output, checks)
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    passed = sum(check.status == "passed" for check in checks)
+    typer.echo(f"{passed}/{len(checks)} harnesses proved without a vacuous cover -> {output}")
+
+
 @app.command()
 def impact(
     base: str = typer.Argument(..., help="Base Git revision"),

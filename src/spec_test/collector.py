@@ -18,6 +18,8 @@ SPEC_PATTERN = re.compile(
     re.MULTILINE,
 )
 
+MODEL_RULE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*#[A-Za-z][A-Za-z0-9_]*")
+
 # Pattern to extract individual tags
 TAG_PATTERN = re.compile(r"\[(\w+)\]")
 
@@ -74,10 +76,13 @@ def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bo
 
     related_issues = _extract_related_issues("\n".join(lines), file_path) if include_related_issues else []
     scenario_line = re.compile(r"^\s*Required scenarios\s*:\s*(.*?)\s*$", re.I)
-    bound_line = 0
+    model_line = re.compile(r"^\s*Model rules\s*:\s*(.*?)\s*$", re.I)
+    bound_lines: set[int] = set()
     for line_num, line in enumerate(lines, 1):
-        if scenario_line.fullmatch(line) and line_num != bound_line:
+        if scenario_line.fullmatch(line) and line_num not in bound_lines:
             raise ValueError(f"{file_path}:{line_num}: duplicate or orphan required scenarios declaration")
+        if model_line.fullmatch(line) and line_num not in bound_lines:
+            raise ValueError(f"{file_path}:{line_num}: duplicate or orphan model rules declaration")
         match = SPEC_PATTERN.search(line)
         if not match:
             continue
@@ -105,15 +110,37 @@ def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bo
             verification_type = VerificationType.TEST
 
         scenarios = ()
+        model_rules = ()
         next_line = line_num
-        while next_line < len(lines) and not lines[next_line].strip():
+        while True:
+            while next_line < len(lines) and not lines[next_line].strip():
+                next_line += 1
+            if next_line >= len(lines):
+                break
+            bound = next_line + 1
+            if not scenarios and (declaration := scenario_line.fullmatch(lines[next_line])):
+                scenarios = tuple(name.strip() for name in declaration[1].split(","))
+                if not all(is_scenario_name(name) for name in scenarios) or len(set(scenarios)) != len(scenarios):
+                    raise ValueError(f"{file_path}:{bound}: expected distinct kebab-case required scenarios")
+            elif not model_rules and (declaration := model_line.fullmatch(lines[next_line])):
+                model_rules = tuple(name.strip() for name in declaration[1].split(","))
+                if (
+                    not all(MODEL_RULE.fullmatch(name) for name in model_rules)
+                    or len(set(model_rules)) != len(model_rules)
+                ):
+                    raise ValueError(f"{file_path}:{bound}: expected distinct model rules as document#Invariant")
+                if verification_type != VerificationType.MODEL:
+                    raise ValueError(f"{file_path}:{bound}: model rules belong to a [model] requirement")
+            else:
+                break
+            bound_lines.add(bound)
             next_line += 1
-        if next_line < len(lines) and (declaration := scenario_line.fullmatch(lines[next_line])):
-            bound_line = next_line + 1
-            scenarios = tuple(name.strip() for name in declaration[1].split(","))
-            if not all(is_scenario_name(name) for name in scenarios) or len(set(scenarios)) != len(scenarios):
-                raise ValueError(f"{file_path}:{bound_line}: expected distinct kebab-case required scenarios")
 
+        if scenarios and model_rules:
+            raise ValueError(
+                f"{file_path}:{line_num}: a [model] requirement names model rules, not scenarios; "
+                "put scenarios on the rule for the code"
+            )
         yield SpecRequirement(
             id=spec_id,
             description=description,
@@ -122,6 +149,7 @@ def parse_spec_text(content: str, file_path: Path, *, include_related_issues: bo
             verification_type=verification_type,
             related_issues=related_issues,
             required_scenarios=scenarios,
+            model_rules=model_rules,
             review_notes=_review_notes(lines, line_num) if "ai_review" in tags_lower else None,
         )
 

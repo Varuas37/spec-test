@@ -50,6 +50,7 @@ class SpecRequirement:
     related_issues: list[RelatedIssue] = field(default_factory=list)
     review_notes: Optional[str] = None
     required_scenarios: tuple[str, ...] = ()
+    model_rules: tuple[str, ...] = ()
 
     @property
     def feature_owned(self) -> bool:
