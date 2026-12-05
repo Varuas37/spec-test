@@ -408,7 +408,14 @@ a TypeScript solver proof.
 
 ## Import JUnit results
 
-Any runner that writes JUnit XML can supply evidence without a language adapter:
+Any runner that writes JUnit XML can supply evidence without a language adapter.
+Nextest writes JUnit only for a profile that names a path, in
+`.config/nextest.toml`:
+
+```toml
+[profile.ci.junit]
+path = "junit.xml"
+```
 
 ```sh
 cargo nextest run --profile ci            # writes target/nextest/ci/junit.xml
