@@ -28,8 +28,16 @@ class SpecVerifier:
             self.specs_dir = Path("specs")
         self.console = Console()
 
-    def verify(self, verbose: bool = False, evidence: tuple[Evidence, ...] = ()) -> VerificationReport:
-        specs = collect_specs(self.specs_dir, project_root=self.project_root)
+    def verify(
+        self,
+        verbose: bool = False,
+        evidence: tuple[Evidence, ...] = (),
+        *,
+        parse_errors: list[str] | None = None,
+    ) -> VerificationReport:
+        specs = collect_specs(
+            self.specs_dir, project_root=self.project_root, parse_errors=parse_errors
+        )
         if not specs:
             self.console.print("[yellow]No specifications found[/yellow]")
         return self._verify(specs, evidence)

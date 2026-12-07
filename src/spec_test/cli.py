@@ -177,10 +177,22 @@ def verify(
         tests_dir=tests_dir,
     )
 
+    parse_errors: list[str] = []
     try:
         external = [check for path in receipts or [] for check in load_evidence(path, expected_revision=evidence_revision)]
         proof_checks = _run_proofs(verbose) if proofs else []
-        report = verifier.verify(verbose=verbose, evidence=tuple(external + proof_checks))
+        report = verifier.verify(
+            verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors
+        )
+    except (OSError, ValueError) as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=5) from exc
+    finally:
+        for error in parse_errors:
+            typer.echo(f"Parse error: {error}", err=True)
+
+    gaps = {}
+    try:
         known = {result.spec.id for result in report.results}
         named_checks = external if scope is None else external + proof_checks
         unknown_ids = sorted({check.spec_id for check in named_checks} - known)
@@ -191,7 +203,8 @@ def verify(
             write_evidence(evidence_output, report.evidence)
     except (OSError, ValueError) as exc:
         typer.echo(str(exc))
-        raise typer.Exit(code=5) from exc
+        if not parse_errors:
+            raise typer.Exit(code=5) from exc
 
     bad_links = {}
     for result in report.results:
@@ -236,7 +249,7 @@ def verify(
         console.print(f"\n[green]Report saved to {output}[/green]")
 
     # Exit codes
-    if require_issues and (bad_links or not report.results):
+    if parse_errors or (require_issues and (bad_links or not report.results)):
         raise typer.Exit(code=5)
     if proof_failures:
         raise typer.Exit(code=4)
@@ -383,11 +396,16 @@ def list_specs(
     ),
 ):
     """List all specifications found in spec files."""
-    specs = collect_specs(specs_dir)
+    parse_errors: list[str] = []
+    try:
+        specs = collect_specs(specs_dir, parse_errors=parse_errors)
+    finally:
+        for error in parse_errors:
+            typer.echo(f"Parse error: {error}", err=True)
 
     if not specs:
         console.print("[yellow]No specifications found[/yellow]")
-        raise typer.Exit(code=0)
+        raise typer.Exit(code=5 if parse_errors else 0)
 
     # Count specs with/without issues
     with_issues = sum(
@@ -425,6 +443,8 @@ def list_specs(
                 console.print(f"    Issue: [yellow]⚠ No related issue[/yellow]")
 
     console.print()
+    if parse_errors:
+        raise typer.Exit(code=5)
 
 
 @app.command()

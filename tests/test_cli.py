@@ -217,3 +217,62 @@ def test_exit_code_on_missing():
             assert result.exit_code == 2
         finally:
             os.chdir(orig_dir)
+
+
+@pytest.mark.parametrize(
+    "args, expected_exit, reports_errors",
+    [
+        (["list-specs"], 5, True),
+        (["verify"], 5, True),
+        (["verify", "--require-features"], 5, True),
+        (["verify", "--require-features", "--specs", "design/features/valid"], 0, False),
+    ],
+)
+def test_cli_isolates_malformed_feature_files(tmp_path, monkeypatch, args, expected_exit, reports_errors):
+    monkeypatch.chdir(tmp_path)
+    features = Path("design/features")
+    (features / "broken").mkdir(parents=True)
+    (features / "valid").mkdir()
+    (features / "broken/model.md").write_text(
+        "- **PARTIAL-001**: Rule before the error\n"
+        "- **MODEL-001** [model]: Conflicting declarations\n"
+        "  Model rules: model#Invariant\n"
+        "  Required scenarios: invalid-for-model\n",
+        encoding="utf-8",
+    )
+    (features / "broken/orphan.md").write_text("Required scenarios: orphan\n", encoding="utf-8")
+    (features / "broken/encoding.md").write_bytes(b"\xff")
+    (features / "valid/feature.md").write_text("- **VALID-001**: Valid rule\n", encoding="utf-8")
+    Path("tests").mkdir()
+    Path("tests/test_valid.py").write_text(
+        'from spec_test import spec\n'
+        '@spec("VALID-001", "Valid rule")\n'
+        'def test_valid():\n'
+        '    assert True\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == expected_exit, result.output
+    assert "VALID-001" in result.stdout
+    if args[0] == "verify":
+        assert "PASS" in result.stdout
+    assert "PARTIAL-001" not in result.output
+    assert "Traceback" not in result.output
+    if reports_errors:
+        assert "design/features/broken/model.md:2: a [model] requirement" in result.stderr
+        assert "design/features/broken/orphan.md:1: duplicate or orphan" in result.stderr
+        assert "design/features/broken/encoding.md:" in result.stderr
+    else:
+        assert not result.stderr
+
+
+@pytest.mark.parametrize("command", ["list-specs", "verify"])
+def test_cli_fails_when_only_feature_is_malformed(tmp_path, command):
+    (tmp_path / "broken.md").write_text("Model rules: orphan\n", encoding="utf-8")
+
+    result = runner.invoke(app, [command, "--specs", str(tmp_path)])
+
+    assert result.exit_code == 5
+    assert "broken.md:1: duplicate or orphan model rules declaration" in result.stderr
