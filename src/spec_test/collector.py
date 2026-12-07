@@ -32,9 +32,15 @@ ISSUE_LINK_PATTERN = re.compile(
 
 
 def collect_specs(
-    specs_dir: str | Path | None = None, *, project_root: Path = Path(".")
+    specs_dir: str | Path | None = None,
+    *,
+    project_root: Path = Path("."),
+    parse_errors: list[str] | None = None,
 ) -> list[SpecRequirement]:
-    """Read canonical feature rules and legacy specs, or only an explicit directory."""
+    """Read canonical feature rules and legacy specs, or only an explicit directory.
+
+    If parse_errors is supplied, append file diagnostics and skip malformed files.
+    """
     roots = [project_root / specs_dir] if specs_dir is not None else [
         project_root / "design/features", project_root / "design/specs"
     ]
@@ -43,7 +49,19 @@ def collect_specs(
         for path in sorted(root.glob("**/*.md")):
             if path.name.startswith("_"):
                 continue
-            for spec in _parse_spec_file(path):
+            parsed: Iterator[SpecRequirement] | list[SpecRequirement]
+            if parse_errors is None:
+                parsed = _parse_spec_file(path)
+            else:
+                try:
+                    parsed = list(_parse_spec_file(path))
+                except UnicodeDecodeError as exc:
+                    parse_errors.append(f"{path}: {exc}")
+                    continue
+                except ValueError as exc:
+                    parse_errors.append(str(exc))
+                    continue
+            for spec in parsed:
                 if spec.id in specs:
                     old = specs[spec.id]
                     raise ValueError(
