@@ -54,6 +54,29 @@ def clean_revision(paths: set[Path]) -> str | None:
     return git("rev-parse", "--verify", "HEAD")
 
 
+def ancestor_ages(directory: Path, head: str, revisions: set[str], max_hours: float) -> dict[str, int]:
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(directory), *args], capture_output=True, text=True, check=False)
+
+    def committed(revision: str) -> int | None:
+        result = git("show", "-s", "--format=%ct", f"{revision}^{{commit}}")
+        return int(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip().isdigit() else None
+
+    if max_hours < 0:
+        raise ValueError("--evidence-max-age must not be negative")
+    head_time = committed(head)
+    ages = {}
+    for revision in sorted(revisions - {head}):
+        if head_time is None or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", revision):
+            continue
+        time = committed(revision)
+        if time is None or git("merge-base", "--is-ancestor", revision, head).returncode != 0:
+            continue
+        if head_time - time <= max_hours * 3600:
+            ages[revision] = head_time - time
+    return ages
+
+
 def load_evidence(path: Path, *, expected_revision: str | None = None) -> list[Evidence]:
     """Read a trusted runner's local receipt. Malformed or empty input is not green."""
     record = json.loads(path.read_text(encoding="utf-8"))

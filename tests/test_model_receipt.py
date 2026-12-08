@@ -45,18 +45,29 @@ def test_declare_bindings(tmp_path):
 
 
 @pytest.mark.parametrize("feature", [
-    "- **A-001**: Code rule.\n  Model rules: doc#Inv\n",
     "- **A-001** [model]: Bad.\n  Model rules: doc#Inv, doc#Inv\n",
     "- **A-001** [model]: Bad.\n  Model rules: Doc Inv\n",
     "Model rules: doc#Inv\n",
-    "- **A-001** [model] [provable]: Outranked.\n  Model rules: doc#Inv\n",
-    "- **A-001** [model]: Both.\n  Required scenarios: one\n  Model rules: doc#Inv\n",
+    "- **A-001** [model]: Twice.\n  Model rules: doc#Inv\n  Model rules: doc#Other\n",
+    "- **A-001** [model]: Twice.\n  Required scenarios: one\n  Model rules: doc#Inv\n  Required scenarios: two\n",
 ])
 @spec("MODEL-001", "Stray, duplicate or malformed bindings are refused", scenario="refuse-stray")
 def test_refuse_stray(tmp_path, feature):
     project(tmp_path, feature)
     with pytest.raises(ValueError):
         collect_specs(tmp_path / "specs")
+
+
+@pytest.mark.parametrize("feature, kind", [
+    ("- **A-001** [model]: Both.\n  Required scenarios: one, two\n  Model rules: doc#Inv\n", "model-proof"),
+    ("- **A-001** [model]: Both.\n  Model rules: doc#Inv\n  Required scenarios: one, two\n", "model-proof"),
+    ("- **A-001**: Code rule with a model.\n  Model rules: doc#Inv\n  Required scenarios: one, two\n", "test"),
+])
+@spec("MODEL-001", "A rule may name model rules and required scenarios", scenario="declare-both")
+def test_declare_both(tmp_path, feature, kind):
+    project(tmp_path, feature)
+    rule, = collect_specs(tmp_path / "specs")
+    assert (rule.verification_type.value, rule.required_scenarios, rule.model_rules) == (kind, ("one", "two"), ("doc#Inv",))
 
 
 @spec("MODEL-002", "A held invariant with a breaking control passes", scenario="held-and-caught")

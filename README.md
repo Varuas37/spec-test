@@ -465,7 +465,30 @@ A `[model]` rule names the model invariants that state it:
 `spec-test receipt model probes.json -o model.json` reads a Nessa Docs probe
 report (each model's baseline and its negative controls) and passes a binding
 only when the unmodified model held the invariant and a negative control that
-expected it actually broke it. See [the feature](design/features/verification/record-model-checks.md).
+expected it actually broke it.
+
+A rule can also name the scenarios its code must show. It then has two parts,
+and it passes only when both do: the model rules need `model-proof` evidence,
+and each scenario needs `test` or `property` evidence. Neither kind stands in
+for the other.
+
+```markdown
+- **GATE-002** [model]: A stale write never lands.
+  Model rules: gateway-entry#NoStaleWrite
+  Required scenarios: write-after-takeover-is-refused
+```
+
+See [the feature](design/features/verification/record-model-checks.md).
+
+## Count a recent nightly run
+
+Imported scenario and model-rule evidence normally counts only for the exact
+revision being verified. `verify --evidence-max-age HOURS` also counts a
+receipt pinned to an ancestor of that revision whose commit is at most HOURS
+older, so a pull request can use last night's slow checks. When several runs
+cover the same scenario, the newest counted one decides it. With
+`--evidence-revision`, receipts from such an ancestor load and any other
+revision is still refused. See [the feature](design/features/verification/accept-ancestor-evidence.md).
 
 ## Plan and run repository checks
 

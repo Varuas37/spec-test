@@ -235,9 +235,9 @@ def test_cli_isolates_malformed_feature_files(tmp_path, monkeypatch, args, expec
     (features / "valid").mkdir()
     (features / "broken/model.md").write_text(
         "- **PARTIAL-001**: Rule before the error\n"
-        "- **MODEL-001** [model]: Conflicting declarations\n"
+        "- **MODEL-001** [model]: Repeated declarations\n"
         "  Model rules: model#Invariant\n"
-        "  Required scenarios: invalid-for-model\n",
+        "  Model rules: model#Other\n",
         encoding="utf-8",
     )
     (features / "broken/orphan.md").write_text("Required scenarios: orphan\n", encoding="utf-8")
@@ -261,7 +261,7 @@ def test_cli_isolates_malformed_feature_files(tmp_path, monkeypatch, args, expec
     assert "PARTIAL-001" not in result.output
     assert "Traceback" not in result.output
     if reports_errors:
-        assert "design/features/broken/model.md:2: a [model] requirement" in result.stderr
+        assert "design/features/broken/model.md:4: duplicate or orphan model rules" in result.stderr
         assert "design/features/broken/orphan.md:1: duplicate or orphan" in result.stderr
         assert "design/features/broken/encoding.md:" in result.stderr
     else:

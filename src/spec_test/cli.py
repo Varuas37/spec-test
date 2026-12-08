@@ -16,7 +16,7 @@ from rich.panel import Panel
 
 from . import __version__, repo_plan
 from .collector import collect_specs
-from .evidence import Evidence, load_evidence, write_evidence
+from .evidence import Evidence, ancestor_ages, load_evidence, write_evidence
 from .prover import (
     ProofResult,
     Z3_AVAILABLE,
@@ -71,6 +71,23 @@ def trace(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
     typer.echo(json.dumps(result, indent=2))
+
+
+def _load_receipts(paths: list[Path], revision: str | None, max_age: float | None) -> list:
+    if max_age is None or revision is None:
+        if max_age is not None and max_age < 0:
+            raise ValueError("--evidence-max-age must not be negative")
+        return [check for path in paths for check in load_evidence(path, expected_revision=revision)]
+    loaded = {path: load_evidence(path) for path in paths}
+    pins = {check.source_revision for checks in loaded.values() for check in checks if check.source_revision}
+    allowed = {revision} | set(ancestor_ages(Path("."), revision, pins, max_age))
+    for path, checks in loaded.items():
+        if any(check.source_revision not in allowed for check in checks):
+            raise ValueError(
+                f"{path}: receipt must identify source revision {revision} "
+                f"or an ancestor committed at most {max_age:g} hours earlier"
+            )
+    return [check for checks in loaded.values() for check in checks]
 
 
 @app.command()
@@ -144,6 +161,9 @@ def verify(
     evidence_revision: Optional[str] = typer.Option(
         None, "--evidence-revision", help="Require every imported check to identify this source revision"
     ),
+    evidence_max_age: Optional[float] = typer.Option(
+        None, "--evidence-max-age", help="Also count evidence from an ancestor revision committed at most HOURS earlier"
+    ),
     require_issues: bool = typer.Option(
         False, "--require-features", "--require-issues", "--check-issues", help="Require feature ownership or valid local planning links"
     ),
@@ -179,10 +199,11 @@ def verify(
 
     parse_errors: list[str] = []
     try:
-        external = [check for path in receipts or [] for check in load_evidence(path, expected_revision=evidence_revision)]
+        external = _load_receipts(receipts or [], evidence_revision, evidence_max_age)
         proof_checks = _run_proofs(verbose) if proofs else []
         report = verifier.verify(
-            verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors
+            verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors,
+            evidence_max_age=evidence_max_age,
         )
     except (OSError, ValueError) as exc:
         typer.echo(str(exc))
