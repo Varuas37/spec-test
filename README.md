@@ -465,7 +465,33 @@ A `[model]` rule names the model invariants that state it:
 `spec-test receipt model probes.json -o model.json` reads a Nessa Docs probe
 report (each model's baseline and its negative controls) and passes a binding
 only when the unmodified model held the invariant and a negative control that
-expected it actually broke it. See [the feature](design/features/verification/record-model-checks.md).
+expected it actually broke it.
+
+A rule can also name the scenarios its code must show. It then has two parts,
+and it passes only when both do: the model rules need `model-proof` evidence,
+and each scenario needs `test` or `property` evidence. Neither kind stands in
+for the other.
+
+```markdown
+- **GATE-002** [model]: A stale write never lands.
+  Model rules: gateway-entry#NoStaleWrite
+  Required scenarios: write-after-takeover-is-refused
+```
+
+See [the feature](design/features/verification/record-model-checks.md).
+
+## Count a recent nightly run
+
+Imported scenario evidence normally counts only for the exact revision being
+verified. `verify --ancestor-evidence-hours HOURS` also counts a
+receipt pinned to an ancestor of that revision whose commit is at most HOURS
+before the verified commit, so a pull request can use slow checks that ran on
+its base. HOURS measures the gap between the two commits, not when the run
+happened. It only widens
+which passes count: a failure from any run still fails the rule. With
+`--evidence-revision`, receipts from such an ancestor load and any other
+revision is still refused. The clone must hold that history
+(`fetch-depth: 0` on GitHub Actions); a revision it lacks is reported. See [the feature](design/features/verification/accept-ancestor-evidence.md).
 
 ## Plan and run repository checks
 

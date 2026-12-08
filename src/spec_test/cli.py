@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -71,6 +72,23 @@ def trace(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
     typer.echo(json.dumps(result, indent=2))
+
+
+def _refuse_foreign_receipts(paths: list[Path], checks: dict[Path, list], revision: str, verifier, hours: float) -> None:
+    if all(check.source_revision == revision for path in paths for check in checks[path]):
+        return
+    if verifier.revision != revision:
+        raise ValueError(
+            f"--ancestor-evidence-hours verifies the tree at {revision}, "
+            f"not {verifier.revision or 'an unclean or unpinned tree'}"
+        )
+    allowed = {revision, *verifier.ancestors}
+    for path in paths:
+        if any(check.source_revision not in allowed for check in checks[path]):
+            raise ValueError(
+                f"{path}: receipt must identify source revision {revision} "
+                f"or an ancestor committed at most {hours:g} hours earlier"
+            )
 
 
 @app.command()
@@ -144,6 +162,10 @@ def verify(
     evidence_revision: Optional[str] = typer.Option(
         None, "--evidence-revision", help="Require every imported check to identify this source revision"
     ),
+    ancestor_hours: Optional[float] = typer.Option(
+        None, "--ancestor-evidence-hours", min=0,
+        help="Also count scenario evidence from an ancestor whose commit is at most HOURS before the verified revision's (needs that history in the clone)",
+    ),
     require_issues: bool = typer.Option(
         False, "--require-features", "--require-issues", "--check-issues", help="Require feature ownership or valid local planning links"
     ),
@@ -179,17 +201,27 @@ def verify(
 
     parse_errors: list[str] = []
     try:
-        external = [check for path in receipts or [] for check in load_evidence(path, expected_revision=evidence_revision)]
+        if evidence_revision is not None and ancestor_hours is not None and not re.fullmatch(
+                r"(?:[a-f0-9]{40}|[a-f0-9]{64})", evidence_revision):
+            raise ValueError("--evidence-revision must be a full Git object ID")
+        pinned_here = None if ancestor_hours is not None else evidence_revision
+        loaded = {path: load_evidence(path, expected_revision=pinned_here) for path in receipts or []}
+        external = [check for checks in loaded.values() for check in checks]
         proof_checks = _run_proofs(verbose) if proofs else []
         report = verifier.verify(
-            verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors
+            verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors,
+            ancestor_hours=ancestor_hours,
         )
+        if evidence_revision is not None and ancestor_hours is not None:
+            _refuse_foreign_receipts(list(loaded), loaded, evidence_revision, verifier, ancestor_hours)
     except (OSError, ValueError) as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=5) from exc
     finally:
         for error in parse_errors:
             typer.echo(f"Parse error: {error}", err=True)
+        for unseen in sorted(verifier.unseen_revisions):
+            typer.echo(f"Evidence revision {unseen} is not in this clone's history, so it cannot count as an ancestor; fetch more history", err=True)
 
     gaps = {}
     try:
