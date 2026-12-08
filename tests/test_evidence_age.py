@@ -185,9 +185,21 @@ def git_exclude(root):
 def test_pinned_revision_must_be_the_verified_tree(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     revs = history(root)
-    near = receipt(root, "nightly", revs["near"])
+    older = receipt(root, "nightly", revs["old"])
     git_exclude(root)
-    result = verify(root, monkeypatch, "--evidence-revision", revs["near"], "--evidence", near,
-                    "--ancestor-evidence-hours", "6")
+    result = verify(root, monkeypatch, "--evidence-revision", revs["near"], "--evidence", older,
+                    "--ancestor-evidence-hours", "48")
     assert result.exit_code == 5, result.output
     assert f"verifies the tree at {revs['near']}" in result.output
+
+
+def test_unclean_tree_says_so(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    revs = history(root)
+    near = receipt(root, "nightly", revs["near"])
+    git_exclude(root)
+    (root / "untracked.py").write_text("changed = True\n")
+    result = verify(root, monkeypatch, "--evidence-revision", revs["head"], "--evidence", near,
+                    "--ancestor-evidence-hours", "6")
+    assert result.exit_code == 5, result.output
+    assert "not an unclean or unpinned tree" in " ".join(result.output.split())

@@ -75,8 +75,13 @@ def trace(
 
 
 def _refuse_foreign_receipts(paths: list[Path], checks: dict[Path, list], revision: str, verifier, hours: float) -> None:
-    if verifier.revision is not None and verifier.revision != revision:
-        raise ValueError(f"--ancestor-evidence-hours verifies the tree at {revision}, not {verifier.revision}")
+    if all(check.source_revision == revision for path in paths for check in checks[path]):
+        return
+    if verifier.revision != revision:
+        raise ValueError(
+            f"--ancestor-evidence-hours verifies the tree at {revision}, "
+            f"not {verifier.revision or 'an unclean or unpinned tree'}"
+        )
     allowed = {revision, *verifier.ancestors}
     for path in paths:
         if any(check.source_revision not in allowed for check in checks[path]):

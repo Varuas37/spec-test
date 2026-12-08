@@ -482,8 +482,8 @@ See [the feature](design/features/verification/record-model-checks.md).
 
 ## Count a recent nightly run
 
-Imported scenario and model-rule evidence normally counts only for the exact
-revision being verified. `verify --ancestor-evidence-hours HOURS` also counts a
+Imported scenario evidence normally counts only for the exact revision being
+verified. `verify --ancestor-evidence-hours HOURS` also counts a
 receipt pinned to an ancestor of that revision whose commit is at most HOURS
 before the verified commit, so a pull request can use slow checks that ran on
 its base. HOURS measures the gap between the two commits, not when the run
