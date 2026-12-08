@@ -73,14 +73,12 @@ def trace(
     typer.echo(json.dumps(result, indent=2))
 
 
-def _load_receipts(paths: list[Path], revision: str | None, max_age: float | None) -> list:
+def _load_receipts(paths: list[Path], revision: str | None, max_age: float | None, unseen: set[str]) -> list:
     if max_age is None or revision is None:
-        if max_age is not None and max_age < 0:
-            raise ValueError("--evidence-max-age must not be negative")
         return [check for path in paths for check in load_evidence(path, expected_revision=revision)]
     loaded = {path: load_evidence(path) for path in paths}
     pins = {check.source_revision for checks in loaded.values() for check in checks if check.source_revision}
-    allowed = {revision} | set(ancestor_ages(Path("."), revision, pins, max_age))
+    allowed = {revision} | set(ancestor_ages(Path("."), revision, pins, max_age, unseen))
     for path, checks in loaded.items():
         if any(check.source_revision not in allowed for check in checks):
             raise ValueError(
@@ -162,7 +160,8 @@ def verify(
         None, "--evidence-revision", help="Require every imported check to identify this source revision"
     ),
     evidence_max_age: Optional[float] = typer.Option(
-        None, "--evidence-max-age", help="Also count evidence from an ancestor revision committed at most HOURS earlier"
+        None, "--evidence-max-age", min=0,
+        help="Also count evidence from an ancestor revision committed at most HOURS earlier (needs that history in the clone)",
     ),
     require_issues: bool = typer.Option(
         False, "--require-features", "--require-issues", "--check-issues", help="Require feature ownership or valid local planning links"
@@ -199,7 +198,7 @@ def verify(
 
     parse_errors: list[str] = []
     try:
-        external = _load_receipts(receipts or [], evidence_revision, evidence_max_age)
+        external = _load_receipts(receipts or [], evidence_revision, evidence_max_age, verifier.unseen_revisions)
         proof_checks = _run_proofs(verbose) if proofs else []
         report = verifier.verify(
             verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors,
@@ -211,6 +210,8 @@ def verify(
     finally:
         for error in parse_errors:
             typer.echo(f"Parse error: {error}", err=True)
+        for unseen in sorted(verifier.unseen_revisions):
+            typer.echo(f"Evidence revision {unseen} is not in this clone's history, so it cannot count as an ancestor; fetch more history", err=True)
 
     gaps = {}
     try:

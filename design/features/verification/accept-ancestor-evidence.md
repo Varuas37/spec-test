@@ -11,17 +11,17 @@ every pull request. Source: the Nessa evaluation suite plan, section 6.1
 
 ## Requirements
 
-- **AGE-001**: With `verify --evidence-max-age HOURS`, an imported check pinned to a revision that is an ancestor of the revision being verified counts as evidence for a required scenario or model rule when the verified revision's commit time is at most HOURS after the ancestor's. A revision that is not an ancestor, an ancestor older than the window, or a check with no revision does not count. Without the option only the verified revision counts, as before.
-  Required scenarios: recent-ancestor-counts, old-ancestor-does-not, sibling-does-not
-- **AGE-002**: When several runs give evidence for the same scenario or model rule, only the newest counted revision decides it: the verified revision first, then the ancestor with the latest commit time. A failure in an older run that a newer run has replaced does not fail the requirement. A failure with no newer counted run still does.
-  Required scenarios: newer-run-replaces-older-failure, older-failure-still-fails
-- **AGE-003**: `--evidence-revision SHA` together with `--evidence-max-age` accepts a receipt pinned to SHA or to an ancestor of SHA inside the window, and still refuses any other receipt.
+- **AGE-001**: With `verify --evidence-max-age HOURS`, an imported check pinned to a revision that is an ancestor of the revision being verified counts as evidence for a required scenario when the verified revision's commit time is at most HOURS after the ancestor's, and not before it. A revision that is not an ancestor, an ancestor older than the window, or a check with no revision does not count. A revision the clone does not hold is reported as such, so a shallow CI checkout says why nothing counted. Without the option only the verified revision counts, as before.
+  Required scenarios: recent-ancestor-counts, old-ancestor-does-not, sibling-does-not, shallow-clone-says-so
+- **AGE-002**: Each check stands for itself. A failure in any check of a rule fails it, whatever revision it ran on, and a newer pass from another check never hides it. The age policy only decides which passes count; it never removes a failure.
+  Required scenarios: newer-pass-does-not-hide-older-failure, older-failure-still-fails
+- **AGE-003**: `--evidence-revision SHA` together with `--evidence-max-age` accepts a receipt pinned to SHA or to an ancestor of SHA inside the window, and still refuses any other receipt. SHA must be a full revision.
   Required scenarios: pinned-ancestor-receipt-loads, foreign-receipt-refused
 
 ## Plan
 
 - [ ] `ages` Read ancestry and commit times from Git for the revisions receipts name.
-- [ ] `slots` Decide each required scenario and model rule from its newest counted run.
+- [ ] `count` Count a scenario check pinned to an ancestor inside the window like one pinned to the verified revision.
 - [ ] `cli` Add `--evidence-max-age HOURS` to `verify`.
 
 ## Adversarial review
@@ -30,15 +30,24 @@ Age alone is not enough: a nightly run of a sibling branch can be recent and
 still check code this tree does not have, so the revision must be an ancestor.
 Commit times, not the clock, measure age, so the same inputs give the same
 answer on every machine; the cost is that a branch whose last commit is recent
-but whose base is old refuses the base's evidence, which is the safe side. The
-newest counted run is the one authority for a slot: if older runs were also
-read, a fixed failure would fail the rule forever, and if any passing run
-counted, a newer failure could hide behind an older pass. Checks that name no
-scenario or binding keep their existing policy.
+but whose base is old refuses the base's evidence, which is the safe side. An
+ancestor whose commit time is after the verified revision's (a rebase, a skewed
+clock) does not count.
+
+The first review of this feature let the newest counted run of a scenario
+decide it. That let a pull request's unit test erase a nightly eval failure for
+the same scenario, since the two checks were different runs. Receipts already
+refuse two results for one check, so there is never an older run of the same
+check to replace: the policy now only widens which passes count.
+
+Model-rule evidence keeps its existing policy and is not pinned to a revision;
+`--evidence-revision` pins it at load. A shallow clone holds no ancestors, so
+the option needs the history it compares (for example `fetch-depth: 0`).
 
 ## Verification
 
 [Ancestor evidence tests](../../../tests/test_evidence_age.py) build a small
 Git history with a sibling branch and check each scenario end to end through
 `spec-test verify`. The [exhaustive check](../../../tests/test_two_parts.py)
-covers slot selection for every small mix of revisions and outcomes.
+checks that a counted ancestor behaves exactly like the verified revision, and that a
+foreign pin never counts, over every small mix of revisions and outcomes.

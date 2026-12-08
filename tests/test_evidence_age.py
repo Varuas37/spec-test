@@ -87,15 +87,29 @@ def test_sibling_does_not(tmp_path, monkeypatch):
     assert "no evidence for the current clean revision" in " ".join(result.output.split())
 
 
-@spec("AGE-002", "A newer counted run replaces an older failure end to end", scenario="newer-run-replaces-older-failure")
-def test_newer_run_replaces_older_failure(tmp_path, monkeypatch):
+@spec("AGE-002", "A newer pass from another check never hides a failure", scenario="newer-pass-does-not-hide-older-failure")
+def test_newer_pass_does_not_hide_older_failure(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     revs = history(root)
-    failed = receipt(root, "older", revs["old"], "failed")
-    passed = receipt(root, "nightly", revs["near"])
+    failed = receipt(root, "nightly", revs["near"], "failed")
+    passed = receipt(root, "pr", revs["head"])
     git_exclude(root)
-    assert verify(root, monkeypatch, "--evidence", failed, "--evidence", passed, "--evidence-max-age", "48").exit_code == 0
-    assert verify(root, monkeypatch, "--evidence", failed, "--evidence", passed, "--evidence-max-age", "6").exit_code == 0
+    for age in ("6", "48"):
+        assert verify(root, monkeypatch, "--evidence", failed, "--evidence", passed, "--evidence-max-age", age).exit_code == 1
+    assert verify(root, monkeypatch, "--evidence", passed, "--evidence-max-age", "6").exit_code == 0
+
+
+@spec("AGE-001", "A shallow clone names the revision it lacks", scenario="shallow-clone-says-so")
+def test_shallow_clone_says_so(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    revs = history(root)
+    shallow = tmp_path / "shallow"
+    subprocess.check_call(["git", "clone", "-q", "--depth", "1", "--branch", "main", root.as_uri(), str(shallow)])
+    near = receipt(shallow, "nightly", revs["near"])
+    git_exclude(shallow)
+    result = verify(shallow, monkeypatch, "--evidence", near, "--evidence-max-age", "6")
+    assert result.exit_code == 2, result.output
+    assert f"Evidence revision {revs['near']} is not in this clone's history" in result.stderr
 
 
 @spec("AGE-002", "A failure with no newer counted run still fails", scenario="older-failure-still-fails")
@@ -135,12 +149,28 @@ def test_foreign_receipt_refused(tmp_path, monkeypatch):
         assert "or an ancestor committed at most 6 hours earlier" in result.output
 
 
-def test_negative_age_is_refused(tmp_path, monkeypatch):
+def test_negative_age_and_short_revision_are_refused(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     revs = history(root)
     near = receipt(root, "nightly", revs["near"])
     git_exclude(root)
-    assert verify(root, monkeypatch, "--evidence", near, "--evidence-max-age", "-1").exit_code == 5
+    assert verify(root, monkeypatch, "--evidence", near, "--evidence-max-age", "-1").exit_code == 2
+    current = receipt(root, "pr", revs["head"])
+    result = verify(root, monkeypatch, "--evidence-revision", "HEAD", "--evidence", current, "--evidence-max-age", "6")
+    assert result.exit_code == 5, result.output
+
+
+def test_ancestor_committed_after_head_does_not_count(tmp_path):
+    from spec_test.evidence import ancestor_ages
+
+    root = tmp_path / "repo"
+    revs = history(root)
+    subprocess.check_call(["git", "-C", str(root), "checkout", "-q", revs["old"]])
+    env = dict(os.environ, GIT_COMMITTER_DATE=f"@{START - 3600} +0000", GIT_AUTHOR_DATE=f"@{START - 3600} +0000")
+    subprocess.check_call(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-C", str(root),
+                           "commit", "-q", "--allow-empty", "-m", "skewed"], env=env)
+    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    assert ancestor_ages(root, head, {revs["old"]}, 48) == {}
 
 
 def git_exclude(root):

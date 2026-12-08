@@ -1,5 +1,6 @@
 import itertools
 import types
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,23 +10,24 @@ from spec_test import spec
 from spec_test.evidence import Evidence
 from spec_test.types import SpecRequirement, SpecStatus, VerificationType
 
-CURRENT, ANCESTOR, OLDER, STALE = "c" * 40, "a" * 40, "b" * 40, "f" * 40
-AGES = {ANCESTOR: 3600, OLDER: 7200}
-EVERY = [None] + [(status, pin) for status in ("passed", "failed", "skipped") for pin in (CURRENT, ANCESTOR, STALE)]
+CURRENT, ANCESTOR, OLDER, FOREIGN = "c" * 40, "a" * 40, "b" * 40, "f" * 40
+MODEL = VerificationType.MODEL
+STATUSES = ("passed", "failed", "skipped", "unknown")
+EVERY = [None] + [(status, pin) for status in STATUSES for pin in (CURRENT, ANCESTOR, FOREIGN, None)]
 POOL = [
     (("test", "r1", "s", None), EVERY),
-    (("property", "r2", "s", None), EVERY),
-    (("model-proof", "tlc", None, "d#I"), EVERY),
-    (("model-proof", "tlc2", None, "d#I"), [None, ("failed", ANCESTOR), ("passed", CURRENT), ("failed", STALE)]),
-    (("test", "r3", None, None), [None, ("passed", CURRENT), ("failed", CURRENT), ("skipped", CURRENT)]),
-    (("model-proof", "tlc3", "s", None), [None, ("passed", CURRENT)]),
+    (("property", "r2", "s", None), [None, ("passed", OLDER), ("failed", OLDER), ("passed", "local")]),
+    (("model-proof", "tlc", None, "d#I"), [None] + [(status, None) for status in STATUSES]),
+    (("test", "r3", None, None), [None, ("passed", CURRENT), ("skipped", CURRENT), ("failed", FOREIGN)]),
+    (("model-proof", "tlc2", "s", None), [None, ("passed", CURRENT)]),
 ]
 SHAPES = [
     (kind, scenarios, bindings)
-    for kind in (VerificationType.TEST, VerificationType.MODEL)
+    for kind in (VerificationType.TEST, MODEL)
     for scenarios in ((), ("s",))
     for bindings in ((), ("d#I",))
 ]
+CONTEXTS = [(CURRENT, {ANCESTOR: 3600, OLDER: 7200}), (CURRENT, {}), (None, {})]
 
 
 def rule(kind, scenarios, bindings):
@@ -33,108 +35,130 @@ def rule(kind, scenarios, bindings):
 
 
 def checks_for(outcomes):
-    checks = []
+    checks, imported = [], set()
     for ((kind, runner, scenario, binding), _), outcome in zip(POOL, outcomes):
-        if outcome is not None:
-            status, pin = outcome
-            name = binding or f"{runner}-case"
-            checks.append(Evidence("A-001", kind, runner, name, status, scenario=scenario, source_revision=pin))
-    return checks
+        if outcome is None:
+            continue
+        status, pin = outcome
+        check = Evidence("A-001", kind, runner, binding or f"{runner}-case", status, scenario=scenario,
+                         source_revision=None if pin == "local" else pin)
+        checks.append(check)
+        if pin != "local":
+            imported.add(check.key)
+    return checks, imported
 
 
-def expected(kind, scenarios, bindings, checks):
-    code = {"test", "property"} if kind == VerificationType.MODEL else {kind.value}
-    slots = [[c for c in checks if c.kind in code and c.scenario == name] for name in scenarios]
-    slots += [[c for c in checks if c.kind == "model-proof" and c.name == name] for name in bindings]
-    order = {CURRENT: 2, ANCESTOR: 1}
-    replaced, gap = set(), False
-    for slot in slots:
-        newest = max((order[c.source_revision] for c in slot if c.source_revision in order), default=None)
-        if newest is None:
-            gap = True
-        else:
-            replaced |= {c.key for c in slot if order.get(c.source_revision) != newest}
-    standing = [c for c in checks if c.key not in replaced]
-    wanted = code | ({"model-proof"} if bindings or kind == VerificationType.MODEL else set())
-    whole = ([kind.value] if kind != VerificationType.MODEL and not scenarios else []) + (
-        ["model-proof"] if kind == VerificationType.MODEL and not bindings else [])
-    if any(c.status == "failed" for c in standing):
-        return SpecStatus.FAILING
-    if gap:
-        return SpecStatus.UNKNOWN
-    if any(not any(c.kind == w for c in standing) for w in whole):
-        return SpecStatus.PENDING
-    if any(c.status != "passed" for c in standing if c.kind in wanted):
-        return SpecStatus.UNKNOWN
-    return SpecStatus.PASSING
-
-
-def mismatches(reconcile, limit=1):
-    found = []
+def every_case():
     for shape in SHAPES:
         for outcomes in itertools.product(*(choices for _, choices in POOL)):
-            if outcomes[0] and outcomes[1] and outcomes[0][1] == outcomes[1][1] == ANCESTOR:
-                outcomes = (outcomes[0], (outcomes[1][0], OLDER), *outcomes[2:])
-            checks = checks_for(outcomes)
-            keys = {c.key for c in checks}
-            got, _ = reconcile(rule(*shape), checks, keys, CURRENT, AGES)
-            if got != expected(*shape, checks):
-                found.append((shape, outcomes, got))
-                if len(found) >= limit:
-                    return found
-    return found
+            for revision, ancestors in CONTEXTS:
+                checks, imported = checks_for(outcomes)
+                yield rule(*shape), checks, imported, revision, ancestors
 
 
-@spec("MODEL-003", "Every small rule and evidence mix matches the feature")
-def test_every_small_rule_and_evidence_mix_matches_the_feature():
-    assert mismatches(verifier.reconcile_rule) == []
+def code_kinds(rule):
+    return {"test", "property"} if rule.verification_type == MODEL else {rule.verification_type.value}
+
+
+def counts(check, imported, revision, ancestors):
+    return check.key not in imported or (revision is not None and check.source_revision in {revision, *ancestors})
+
+
+def broken_promises(reconcile):
+    for rule_, checks, imported, revision, ancestors in every_case():
+        got, _ = reconcile(rule_, checks, imported, revision, ancestors)
+        code = code_kinds(rule_)
+        if any(c.status == "failed" for c in checks) and got != SpecStatus.FAILING:
+            yield "a failure in either part fails the rule", rule_, checks, revision, ancestors, got
+        if ancestors:
+            pinned = [replace(c, source_revision=CURRENT) if c.source_revision in ancestors else c for c in checks]
+            if reconcile(rule_, pinned, imported, revision, {})[0] != got:
+                yield "a counted ancestor differs from the verified revision", rule_, checks, revision, ancestors, got
+        if got != SpecStatus.PASSING:
+            continue
+        for name in rule_.required_scenarios:
+            if not any(c.kind in code and c.scenario == name and c.status == "passed"
+                       and counts(c, imported, revision, ancestors) for c in checks):
+                yield "a scenario passed without counted code evidence", rule_, checks, revision, ancestors, got
+        for name in rule_.model_rules:
+            if not any(c.kind == "model-proof" and c.name == name and c.status == "passed" for c in checks):
+                yield "a model rule passed without model evidence", rule_, checks, revision, ancestors, got
+        if rule_.verification_type == MODEL and not any(c.kind == "model-proof" for c in checks):
+            yield "a model rule passed with no model-proof evidence", rule_, checks, revision, ancestors, got
+        accepted = code | ({"model-proof"} if rule_.model_rules or rule_.verification_type == MODEL else set())
+        if any(c.kind in accepted and c.status != "passed" for c in checks):
+            yield "a rule passed beside evidence that did not pass", rule_, checks, revision, ancestors, got
+
+
+def first_broken(reconcile):
+    return next(iter(broken_promises(reconcile)), None)
+
+
+@spec("MODEL-003", "Every small rule and evidence mix keeps the feature's promises")
+def test_every_small_rule_and_evidence_mix_keeps_the_promises():
+    assert first_broken(verifier.reconcile_rule) is None
+
+
+@spec("AGE-001", "Without ancestors, a pin to another revision never counts for a scenario")
+def test_without_ancestors_a_foreign_pin_never_counts():
+    for rule_, checks, imported, revision, ancestors in every_case():
+        if ancestors or not rule_.required_scenarios:
+            continue
+        got, _ = verifier.reconcile_rule(rule_, checks, imported, revision, ancestors)
+        code = code_kinds(rule_)
+        if got == SpecStatus.PASSING:
+            assert any(c.kind in code and c.scenario == "s" and (c.key not in imported or (
+                revision and c.source_revision == revision)) for c in checks)
 
 
 def status(kind, scenarios, bindings, *outcomes):
-    checks = checks_for(outcomes + (None,) * (len(POOL) - len(outcomes)))
-    return verifier.reconcile_rule(rule(kind, scenarios, bindings), checks, {c.key for c in checks}, CURRENT, AGES)[0]
+    checks, imported = checks_for(outcomes + (None,) * (len(POOL) - len(outcomes)))
+    return verifier.reconcile_rule(rule(kind, scenarios, bindings), checks, imported, CURRENT, {ANCESTOR: 3600})[0]
 
 
-MODEL = VerificationType.MODEL
 PASS, FAIL = ("passed", CURRENT), ("failed", CURRENT)
+MODEL_PASS, MODEL_FAIL = ("passed", None), ("failed", None)
 
 
 @spec("MODEL-003", "Both parts passing pass the rule", scenario="both-parts-pass")
 def test_both_parts_pass():
-    assert status(MODEL, ("s",), ("d#I",), PASS, None, PASS) == SpecStatus.PASSING
-    assert status(MODEL, ("s",), ("d#I",), None, PASS, PASS) == SpecStatus.PASSING
+    assert status(MODEL, ("s",), ("d#I",), PASS, None, MODEL_PASS) == SpecStatus.PASSING
+    assert status(MODEL, ("s",), ("d#I",), None, ("passed", "local"), MODEL_PASS) == SpecStatus.PASSING
+    assert status(VerificationType.TEST, ("s",), ("d#I",), PASS, None, MODEL_PASS) == SpecStatus.PASSING
 
 
 @spec("MODEL-003", "A model pass does not stand in for a scenario", scenario="model-part-alone-is-not-enough")
 def test_model_part_alone_is_not_enough():
-    assert status(MODEL, ("s",), ("d#I",), None, None, PASS, None, None, PASS) == SpecStatus.UNKNOWN
+    assert status(MODEL, ("s",), ("d#I",), None, None, MODEL_PASS, None, PASS) == SpecStatus.UNKNOWN
 
 
 @spec("MODEL-003", "Scenario tests do not stand in for a model", scenario="scenarios-alone-are-not-enough")
 def test_scenarios_alone_are_not_enough():
-    assert status(MODEL, ("s",), ("d#I",), PASS, PASS) == SpecStatus.UNKNOWN
-    assert status(MODEL, ("s",), (), PASS, PASS) == SpecStatus.PENDING
+    assert status(MODEL, ("s",), ("d#I",), PASS) == SpecStatus.UNKNOWN
+    assert status(MODEL, ("s",), (), PASS) == SpecStatus.PENDING
 
 
 @spec("MODEL-003", "A failure in either part fails the rule", scenario="failure-in-either-part-fails")
 def test_failure_in_either_part_fails():
-    assert status(MODEL, ("s",), ("d#I",), FAIL, None, PASS) == SpecStatus.FAILING
-    assert status(MODEL, ("s",), ("d#I",), PASS, None, FAIL) == SpecStatus.FAILING
+    assert status(MODEL, ("s",), ("d#I",), FAIL, None, MODEL_PASS) == SpecStatus.FAILING
+    assert status(MODEL, ("s",), ("d#I",), PASS, None, MODEL_FAIL) == SpecStatus.FAILING
 
 
 MUTANTS = {
     "model proof counts for a scenario": (
-        "code_kinds = {VerificationType.TEST.value, VerificationType.PROPERTY.value} if",
-        "code_kinds = {VerificationType.TEST.value, VerificationType.PROPERTY.value, model} if",
+        "code = {VerificationType.TEST.value, VerificationType.PROPERTY.value} if",
+        "code = {VerificationType.TEST.value, VerificationType.PROPERTY.value, model} if",
     ),
-    "model rules are not read": ("for binding in spec.model_rules\n", "for binding in ()\n"),
-    "a replaced failure still fails": (
-        "considered = [c for c in all_checks if c.key not in ignored]", "considered = list(all_checks)",
+    "model rules are not read": ("    for binding in spec.model_rules:\n", "    for binding in ():\n"),
+    "ancestors are not counted": ("counted = {revision, *(ancestors or {})} if", "counted = {revision} if"),
+    "a foreign pin counts": ("c.source_revision not in counted for c in candidates", "False for c in candidates"),
+    "a failure is ignored once a newer pass exists": (
+        'elif any(c.status == "failed" for c in all_checks):',
+        'elif any(c.status == "failed" for c in all_checks) and not any(c.status == "passed" for c in all_checks):',
     ),
-    "an ancestor outranks the verified revision": (
-        "return (1, -ancestors[check.source_revision])", "return (3, -ancestors[check.source_revision])",
+    "a skipped model proof does not hold the rule back": (
+        "accepted = code | ({model} if", "accepted = code | (set() if",
     ),
-    "a foreign revision counts": ("        return None\n\n    kind =", "        return (0, 0)\n\n    kind ="),
 }
 
 
@@ -146,4 +170,12 @@ def test_negative_control_each_planted_mistake_is_caught(name):
     module = types.ModuleType("mutant")
     module.__dict__.update(vars(verifier))
     exec(compile(source.replace(old, new), "mutant", "exec"), module.__dict__)
-    assert mismatches(module.reconcile_rule)
+    if name == "a foreign pin counts":
+        bad = [case for case in every_case() if not case[4] and case[0].required_scenarios]
+        assert any(
+            module.reconcile_rule(r, c, i, v, a)[0] == SpecStatus.PASSING
+            and verifier.reconcile_rule(r, c, i, v, a)[0] != SpecStatus.PASSING
+            for r, c, i, v, a in bad
+        )
+    else:
+        assert first_broken(module.reconcile_rule) is not None

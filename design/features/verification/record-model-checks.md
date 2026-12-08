@@ -35,9 +35,11 @@ names scenarios needs code evidence for each scenario as well. Authors did this
 on one rule rather than pairing two: the rule ID, its `spec_` tests and its
 model bindings stay together. Letting either kind of evidence satisfy the other
 part would let a model pass hide a missing test, or a test hide a model that
-never ran; the [exhaustive check](../../../tests/test_two_parts.py) holds the
-verifier to the rule over every small combination and breaks four planted
-mistakes. The report format is the Nessa Docs probe report
+never ran. The [exhaustive check](../../../tests/test_two_parts.py) states
+the rule's promises (a failure anywhere fails, each part needs its own passing
+evidence, nothing that did not pass stands beside a pass) and checks them over
+about 65,000 small mixes of rule shape, evidence and revision; six planted
+mistakes in the verifier each break one of them. The report format is the Nessa Docs probe report
 (`baselines[].document/state/held`, `results[].document/ok/state/expected/broke`).
 The revision is what the caller passes: produce the report and the receipt in
 the same CI job.

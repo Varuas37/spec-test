@@ -485,10 +485,11 @@ See [the feature](design/features/verification/record-model-checks.md).
 Imported scenario and model-rule evidence normally counts only for the exact
 revision being verified. `verify --evidence-max-age HOURS` also counts a
 receipt pinned to an ancestor of that revision whose commit is at most HOURS
-older, so a pull request can use last night's slow checks. When several runs
-cover the same scenario, the newest counted one decides it. With
+older, so a pull request can use last night's slow checks. It only widens
+which passes count: a failure from any run still fails the rule. With
 `--evidence-revision`, receipts from such an ancestor load and any other
-revision is still refused. See [the feature](design/features/verification/accept-ancestor-evidence.md).
+revision is still refused. The clone must hold that history
+(`fetch-depth: 0` on GitHub Actions); a revision it lacks is reported. See [the feature](design/features/verification/accept-ancestor-evidence.md).
 
 ## Plan and run repository checks
 
