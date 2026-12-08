@@ -23,7 +23,7 @@ POOL = [
 ]
 SHAPES = [
     (kind, scenarios, bindings)
-    for kind in (VerificationType.TEST, MODEL)
+    for kind in (VerificationType.TEST, VerificationType.PROPERTY, MODEL)
     for scenarios in ((), ("s",))
     for bindings in ((), ("d#I",))
 ]
@@ -83,11 +83,19 @@ def broken_promises(reconcile):
         for name in rule_.model_rules:
             if not any(c.kind == "model-proof" and c.name == name and c.status == "passed" for c in checks):
                 yield "a model rule passed without model evidence", rule_, checks, revision, ancestors, got
+        own = "model-proof" if rule_.verification_type == MODEL else rule_.verification_type.value
+        if not any(c.kind == own and c.status == "passed" for c in checks) and not (
+                rule_.verification_type == MODEL and rule_.model_rules) and not (
+                rule_.verification_type != MODEL and rule_.required_scenarios):
+            yield "a rule with no named part passed without evidence of its own kind", rule_, checks, revision, ancestors, got
         if rule_.verification_type == MODEL and not any(c.kind == "model-proof" for c in checks):
             yield "a model rule passed with no model-proof evidence", rule_, checks, revision, ancestors, got
-        accepted = code | ({"model-proof"} if rule_.model_rules or rule_.verification_type == MODEL else set())
-        if any(c.kind in accepted and c.status != "passed" for c in checks):
-            yield "a rule passed beside evidence that did not pass", rule_, checks, revision, ancestors, got
+        named_code = rule_.verification_type != MODEL or bool(rule_.required_scenarios)
+        named_model = bool(rule_.model_rules) or rule_.verification_type == MODEL
+        for c in checks:
+            part = (c.kind in code and named_code) or (c.kind == "model-proof" and named_model)
+            if part and c.status != "passed":
+                yield "a rule passed beside evidence of its own parts that did not pass", rule_, checks, revision, ancestors, got
 
 
 def first_broken(reconcile):
@@ -157,7 +165,10 @@ MUTANTS = {
         'elif any(c.status == "failed" for c in all_checks) and not any(c.status == "passed" for c in all_checks):',
     ),
     "a skipped model proof does not hold the rule back": (
-        "accepted = code | ({model} if", "accepted = code | (set() if",
+        "| (\n        {model} if", "| (\n        set() if",
+    ),
+    "a rule with no named part passes on another kind": (
+        "        whole.append(kind.value)\n", "        pass\n",
     ),
 }
 
@@ -170,12 +181,4 @@ def test_negative_control_each_planted_mistake_is_caught(name):
     module = types.ModuleType("mutant")
     module.__dict__.update(vars(verifier))
     exec(compile(source.replace(old, new), "mutant", "exec"), module.__dict__)
-    if name == "a foreign pin counts":
-        bad = [case for case in every_case() if not case[4] and case[0].required_scenarios]
-        assert any(
-            module.reconcile_rule(r, c, i, v, a)[0] == SpecStatus.PASSING
-            and verifier.reconcile_rule(r, c, i, v, a)[0] != SpecStatus.PASSING
-            for r, c, i, v, a in bad
-        )
-    else:
-        assert first_broken(module.reconcile_rule) is not None
+    assert first_broken(module.reconcile_rule) is not None

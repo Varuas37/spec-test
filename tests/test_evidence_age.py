@@ -62,7 +62,7 @@ def test_recent_ancestor_counts(tmp_path, monkeypatch):
     near = receipt(root, "nightly", revs["near"])
     git_exclude(root)
     assert verify(root, monkeypatch, "--evidence", near).exit_code == 2
-    result = verify(root, monkeypatch, "--evidence", near, "--evidence-max-age", "6")
+    result = verify(root, monkeypatch, "--evidence", near, "--ancestor-evidence-hours", "6")
     assert result.exit_code == 0, result.output
 
 
@@ -72,8 +72,8 @@ def test_old_ancestor_does_not(tmp_path, monkeypatch):
     revs = history(root)
     old = receipt(root, "nightly", revs["old"])
     git_exclude(root)
-    assert verify(root, monkeypatch, "--evidence", old, "--evidence-max-age", "23").exit_code == 2
-    assert verify(root, monkeypatch, "--evidence", old, "--evidence-max-age", "24").exit_code == 0
+    assert verify(root, monkeypatch, "--evidence", old, "--ancestor-evidence-hours", "23").exit_code == 2
+    assert verify(root, monkeypatch, "--evidence", old, "--ancestor-evidence-hours", "24").exit_code == 0
 
 
 @spec("AGE-001", "A recent sibling revision does not count", scenario="sibling-does-not")
@@ -82,7 +82,7 @@ def test_sibling_does_not(tmp_path, monkeypatch):
     revs = history(root)
     sibling = receipt(root, "nightly", revs["sibling"])
     git_exclude(root)
-    result = verify(root, monkeypatch, "--evidence", sibling, "--evidence-max-age", "48")
+    result = verify(root, monkeypatch, "--evidence", sibling, "--ancestor-evidence-hours", "48")
     assert result.exit_code == 2, result.output
     assert "no evidence for the current clean revision" in " ".join(result.output.split())
 
@@ -95,8 +95,8 @@ def test_newer_pass_does_not_hide_older_failure(tmp_path, monkeypatch):
     passed = receipt(root, "pr", revs["head"])
     git_exclude(root)
     for age in ("6", "48"):
-        assert verify(root, monkeypatch, "--evidence", failed, "--evidence", passed, "--evidence-max-age", age).exit_code == 1
-    assert verify(root, monkeypatch, "--evidence", passed, "--evidence-max-age", "6").exit_code == 0
+        assert verify(root, monkeypatch, "--evidence", failed, "--evidence", passed, "--ancestor-evidence-hours", age).exit_code == 1
+    assert verify(root, monkeypatch, "--evidence", passed, "--ancestor-evidence-hours", "6").exit_code == 0
 
 
 @spec("AGE-001", "A shallow clone names the revision it lacks", scenario="shallow-clone-says-so")
@@ -107,7 +107,12 @@ def test_shallow_clone_says_so(tmp_path, monkeypatch):
     subprocess.check_call(["git", "clone", "-q", "--depth", "1", "--branch", "main", root.as_uri(), str(shallow)])
     near = receipt(shallow, "nightly", revs["near"])
     git_exclude(shallow)
-    result = verify(shallow, monkeypatch, "--evidence", near, "--evidence-max-age", "6")
+    result = verify(shallow, monkeypatch, "--evidence", near, "--ancestor-evidence-hours", "6")
+    assert result.exit_code == 2, result.output
+    assert f"Evidence revision {revs['near']} is not in this clone's history" in result.stderr
+    subprocess.check_call(["git", "-C", str(root), "branch", "nightly", revs["near"]])
+    subprocess.check_call(["git", "-C", str(shallow), "fetch", "-q", "--depth", "1", "origin", "nightly"])
+    result = verify(shallow, monkeypatch, "--evidence", near, "--ancestor-evidence-hours", "6")
     assert result.exit_code == 2, result.output
     assert f"Evidence revision {revs['near']} is not in this clone's history" in result.stderr
 
@@ -118,8 +123,8 @@ def test_older_failure_still_fails(tmp_path, monkeypatch):
     revs = history(root)
     failed = receipt(root, "older", revs["old"], "failed")
     git_exclude(root)
-    assert verify(root, monkeypatch, "--evidence", failed, "--evidence-max-age", "6").exit_code == 1
-    assert verify(root, monkeypatch, "--evidence", failed, "--evidence-max-age", "48").exit_code == 1
+    assert verify(root, monkeypatch, "--evidence", failed, "--ancestor-evidence-hours", "6").exit_code == 1
+    assert verify(root, monkeypatch, "--evidence", failed, "--ancestor-evidence-hours", "48").exit_code == 1
 
 
 @spec("AGE-003", "A receipt pinned to a recent ancestor loads under --evidence-revision", scenario="pinned-ancestor-receipt-loads")
@@ -131,7 +136,7 @@ def test_pinned_ancestor_receipt_loads(tmp_path, monkeypatch):
     git_exclude(root)
     pinned = ["--evidence-revision", revs["head"], "--evidence", near, "--evidence", current]
     assert verify(root, monkeypatch, *pinned).exit_code == 5
-    result = verify(root, monkeypatch, *pinned, "--evidence-max-age", "6")
+    result = verify(root, monkeypatch, *pinned, "--ancestor-evidence-hours", "6")
     assert result.exit_code == 0, result.output
 
 
@@ -144,7 +149,7 @@ def test_foreign_receipt_refused(tmp_path, monkeypatch):
     git_exclude(root)
     for path in (sibling, old):
         result = verify(root, monkeypatch, "--evidence-revision", revs["head"], "--evidence", path,
-                        "--evidence-max-age", "6")
+                        "--ancestor-evidence-hours", "6")
         assert result.exit_code == 5, result.output
         assert "or an ancestor committed at most 6 hours earlier" in result.output
 
@@ -154,9 +159,9 @@ def test_negative_age_and_short_revision_are_refused(tmp_path, monkeypatch):
     revs = history(root)
     near = receipt(root, "nightly", revs["near"])
     git_exclude(root)
-    assert verify(root, monkeypatch, "--evidence", near, "--evidence-max-age", "-1").exit_code == 2
+    assert verify(root, monkeypatch, "--evidence", near, "--ancestor-evidence-hours", "-1").exit_code == 2
     current = receipt(root, "pr", revs["head"])
-    result = verify(root, monkeypatch, "--evidence-revision", "HEAD", "--evidence", current, "--evidence-max-age", "6")
+    result = verify(root, monkeypatch, "--evidence-revision", "HEAD", "--evidence", current, "--ancestor-evidence-hours", "6")
     assert result.exit_code == 5, result.output
 
 
@@ -175,3 +180,14 @@ def test_ancestor_committed_after_head_does_not_count(tmp_path):
 
 def git_exclude(root):
     (root / ".git/info/exclude").write_text("*.json\n")
+
+
+def test_pinned_revision_must_be_the_verified_tree(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    revs = history(root)
+    near = receipt(root, "nightly", revs["near"])
+    git_exclude(root)
+    result = verify(root, monkeypatch, "--evidence-revision", revs["near"], "--evidence", near,
+                    "--ancestor-evidence-hours", "6")
+    assert result.exit_code == 5, result.output
+    assert f"verifies the tree at {revs['near']}" in result.output

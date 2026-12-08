@@ -28,6 +28,8 @@ class SpecVerifier:
             self.specs_dir = Path("specs")
         self.console = Console()
         self.unseen_revisions: set[str] = set()
+        self.revision: str | None = None
+        self.ancestors: dict[str, int] = {}
 
     def verify(
         self,
@@ -35,16 +37,16 @@ class SpecVerifier:
         evidence: tuple[Evidence, ...] = (),
         *,
         parse_errors: list[str] | None = None,
-        evidence_max_age: float | None = None,
+        ancestor_hours: float | None = None,
     ) -> VerificationReport:
         specs = collect_specs(
             self.specs_dir, project_root=self.project_root, parse_errors=parse_errors
         )
         if not specs:
             self.console.print("[yellow]No specifications found[/yellow]")
-        return self._verify(specs, evidence, evidence_max_age)
+        return self._verify(specs, evidence, ancestor_hours)
 
-    def _verify(self, specs: list[SpecRequirement], evidence: tuple[Evidence, ...], evidence_max_age: float | None = None):
+    def _verify(self, specs: list[SpecRequirement], evidence: tuple[Evidence, ...], ancestor_hours: float | None = None):
         groups = discover_spec_test_groups(self.tests_dir)
         eligible = {
             spec.id
@@ -73,9 +75,12 @@ class SpecVerifier:
             ))
         require_unique(checks)
         ancestors = {}
-        if revision is not None and evidence_max_age is not None:
+        if revision is not None and ancestor_hours is not None:
             pinned = {check.source_revision for check in evidence if check.source_revision}
-            ancestors = ancestor_ages(self.project_root, revision, pinned, evidence_max_age, self.unseen_revisions)
+            unseen: set[str] = set()
+            ancestors = ancestor_ages(self.project_root, revision, pinned, ancestor_hours, unseen)
+            self.unseen_revisions = unseen & {check.source_revision for check in evidence if check.scenario}
+        self.revision, self.ancestors = revision, ancestors
         by_id: dict[str, list[Evidence]] = {}
         for check in checks:
             by_id.setdefault(check.spec_id, []).append(check)
@@ -100,7 +105,8 @@ def reconcile_rule(spec, all_checks, imported_keys, revision, ancestors=None):
     kind = spec.verification_type
     model = VerificationType.MODEL.value
     code = {VerificationType.TEST.value, VerificationType.PROPERTY.value} if kind == VerificationType.MODEL else {kind.value}
-    accepted = code | ({model} if spec.model_rules or kind == VerificationType.MODEL else set())
+    accepted = (code if kind != VerificationType.MODEL or spec.required_scenarios else set()) | (
+        {model} if spec.model_rules or kind == VerificationType.MODEL else set())
     missing = []
     for name in spec.required_scenarios:
         candidates = [c for c in all_checks if c.kind in code and c.scenario == name]

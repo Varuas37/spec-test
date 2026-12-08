@@ -56,6 +56,7 @@ def clean_revision(paths: set[Path]) -> str | None:
 
 def ancestor_ages(directory: Path, head: str, revisions: set[str], max_hours: float,
                   unseen: set[str] | None = None) -> dict[str, int]:
+    unseen = set() if unseen is None else unseen
     def git(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", "-C", str(directory), *args], capture_output=True, text=True, check=False)
 
@@ -73,10 +74,11 @@ def ancestor_ages(directory: Path, head: str, revisions: set[str], max_hours: fl
             continue
         time = committed(revision)
         if time is None:
-            if unseen is not None:
-                unseen.add(revision)
+            unseen.add(revision)
             continue
         if git("merge-base", "--is-ancestor", revision, head).returncode != 0:
+            if git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+                unseen.add(revision)
             continue
         if 0 <= head_time - time <= max_hours * 3600:
             ages[revision] = head_time - time

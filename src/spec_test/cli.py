@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -16,7 +17,7 @@ from rich.panel import Panel
 
 from . import __version__, repo_plan
 from .collector import collect_specs
-from .evidence import Evidence, ancestor_ages, load_evidence, write_evidence
+from .evidence import Evidence, load_evidence, write_evidence
 from .prover import (
     ProofResult,
     Z3_AVAILABLE,
@@ -73,19 +74,16 @@ def trace(
     typer.echo(json.dumps(result, indent=2))
 
 
-def _load_receipts(paths: list[Path], revision: str | None, max_age: float | None, unseen: set[str]) -> list:
-    if max_age is None or revision is None:
-        return [check for path in paths for check in load_evidence(path, expected_revision=revision)]
-    loaded = {path: load_evidence(path) for path in paths}
-    pins = {check.source_revision for checks in loaded.values() for check in checks if check.source_revision}
-    allowed = {revision} | set(ancestor_ages(Path("."), revision, pins, max_age, unseen))
-    for path, checks in loaded.items():
-        if any(check.source_revision not in allowed for check in checks):
+def _refuse_foreign_receipts(paths: list[Path], checks: dict[Path, list], revision: str, verifier, hours: float) -> None:
+    if verifier.revision is not None and verifier.revision != revision:
+        raise ValueError(f"--ancestor-evidence-hours verifies the tree at {revision}, not {verifier.revision}")
+    allowed = {revision, *verifier.ancestors}
+    for path in paths:
+        if any(check.source_revision not in allowed for check in checks[path]):
             raise ValueError(
                 f"{path}: receipt must identify source revision {revision} "
-                f"or an ancestor committed at most {max_age:g} hours earlier"
+                f"or an ancestor committed at most {hours:g} hours earlier"
             )
-    return [check for checks in loaded.values() for check in checks]
 
 
 @app.command()
@@ -159,9 +157,9 @@ def verify(
     evidence_revision: Optional[str] = typer.Option(
         None, "--evidence-revision", help="Require every imported check to identify this source revision"
     ),
-    evidence_max_age: Optional[float] = typer.Option(
-        None, "--evidence-max-age", min=0,
-        help="Also count evidence from an ancestor revision committed at most HOURS earlier (needs that history in the clone)",
+    ancestor_hours: Optional[float] = typer.Option(
+        None, "--ancestor-evidence-hours", min=0,
+        help="Also count scenario evidence from an ancestor whose commit is at most HOURS before the verified revision's (needs that history in the clone)",
     ),
     require_issues: bool = typer.Option(
         False, "--require-features", "--require-issues", "--check-issues", help="Require feature ownership or valid local planning links"
@@ -198,12 +196,19 @@ def verify(
 
     parse_errors: list[str] = []
     try:
-        external = _load_receipts(receipts or [], evidence_revision, evidence_max_age, verifier.unseen_revisions)
+        if evidence_revision is not None and ancestor_hours is not None and not re.fullmatch(
+                r"(?:[a-f0-9]{40}|[a-f0-9]{64})", evidence_revision):
+            raise ValueError("--evidence-revision must be a full Git object ID")
+        pinned_here = None if ancestor_hours is not None else evidence_revision
+        loaded = {path: load_evidence(path, expected_revision=pinned_here) for path in receipts or []}
+        external = [check for checks in loaded.values() for check in checks]
         proof_checks = _run_proofs(verbose) if proofs else []
         report = verifier.verify(
             verbose=verbose, evidence=tuple(external + proof_checks), parse_errors=parse_errors,
-            evidence_max_age=evidence_max_age,
+            ancestor_hours=ancestor_hours,
         )
+        if evidence_revision is not None and ancestor_hours is not None:
+            _refuse_foreign_receipts(list(loaded), loaded, evidence_revision, verifier, ancestor_hours)
     except (OSError, ValueError) as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=5) from exc
